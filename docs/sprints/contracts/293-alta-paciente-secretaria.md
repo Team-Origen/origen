@@ -165,6 +165,7 @@ El alta asistida sigue sin crear acceso personal por sí misma (`register_absent
 * **Resultados separados:** Secretaría ve el resultado del alta y, aparte, el del acceso:
   * `:sent`: el proveedor aceptó el envío. Aceptar no prueba que el mensaje haya llegado.
   * `:delivery_failed`: el correo quedó vinculado y el enlace sigue válido, pero el proveedor falló.
+  * `:link_not_issued`: el correo quedó vinculado, pero no se pudo emitir el enlace, así que no se envió nada.
   * `{:not_linked, motivo}`: el paciente quedó registrado sin acceso (por ejemplo, porque el correo pertenece a otro paciente) y no se envió nada.
 * **Recuperación:** ante un fallo, el paciente pide un enlace nuevo desde el ingreso de pacientes (`/paciente/acceso`) o Secretaría vincula otro correo desde el resumen. No hace falta repetir el alta. Un fallo de envío nunca revierte ni duplica al paciente.
 * **Sin emisiones accidentales:** el envío ocurre solo en la confirmación exitosa del alta. Repetir la confirmación no crea otro paciente ni envía otro enlace (el DNI ya existe), y editar datos no reenvía.

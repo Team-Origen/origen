@@ -150,6 +150,21 @@ defmodule Origen.Patients.RegistrationAccessTest do
     end
   end
 
+  test "a linked email whose link could not be issued is not reported as a valid link", %{
+    secretary_id: secretary_id
+  } do
+    attrs = Map.put(@base_attrs, "access_email", "mateo.fernandez@example.test")
+
+    # An invalid issuance clock makes the link issuance fail after the email
+    # was linked, so no magic link exists for it.
+    assert {:ok, %{outcome: :created, profile: profile, access: :link_not_issued}} =
+             Patients.register_absent_patient_with_access(attrs, secretary_id, now: :invalid)
+
+    assert Repo.get!(PatientProfile, profile.id).email == "mateo.fernandez@example.test"
+    assert links_for("mateo.fernandez@example.test") == []
+    refute_email_sent()
+  end
+
   test "link_patient_access_email keeps its previous result and adds the delivery status", %{
     secretary_id: secretary_id
   } do

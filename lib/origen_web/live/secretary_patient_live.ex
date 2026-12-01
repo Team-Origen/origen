@@ -820,6 +820,12 @@ defmodule OrigenWeb.SecretaryPatientLive do
        "El paciente puede pedir uno nuevo desde el ingreso de pacientes; no hace falta repetir el alta."}
   end
 
+  defp registration_access(:link_not_issued, profile) do
+    {:warning,
+     "El correo de acceso #{profile.email} quedó vinculado, pero no se pudo generar el enlace, así que no se envió nada. " <>
+       "El paciente puede pedir uno nuevo desde el ingreso de pacientes; no hace falta repetir el alta."}
+  end
+
   defp registration_access({:not_linked, :email_already_in_use}, _profile) do
     {:warning,
      "El correo de acceso ya pertenece a otro paciente, así que no se vinculó ni se envió ningún enlace. " <>

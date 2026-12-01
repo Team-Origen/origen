@@ -273,6 +273,8 @@ defmodule Origen.Patients do
       (acceptance is not proof of receipt).
     * `:delivery_failed` - the email was linked and the link stays valid, but
       the provider failed; the patient can request a new link from the login.
+    * `:link_not_issued` - the email was linked but no link could be issued,
+      so nothing was sent; the patient can request a new link from the login.
     * `{:not_linked, reason}` - the patient was registered without access
       (for example `:email_already_in_use`); no link was issued.
 
@@ -284,7 +286,12 @@ defmodule Origen.Patients do
              persona: Persona.t(),
              profile: PatientProfile.t(),
              outcome: :created,
-             access: :not_requested | :sent | :delivery_failed | {:not_linked, atom()},
+             access:
+               :not_requested
+               | :sent
+               | :delivery_failed
+               | :link_not_issued
+               | {:not_linked, atom()},
              access_url: String.t() | nil
            }}
           | {:error, Ecto.Changeset.t() | :unauthorized | :invalid_access_email}
@@ -324,7 +331,13 @@ defmodule Origen.Patients do
   defp link_registered_access(result, clean_email, secretary_account_id, opts) do
     case link_patient_access_email(result.profile.id, clean_email, secretary_account_id, opts) do
       {:ok, %{patient_profile: profile, access_url: access_url, delivery: delivery}} ->
-        access = if delivery == :accepted, do: :sent, else: :delivery_failed
+        access =
+          case delivery do
+            :accepted -> :sent
+            :failed -> :delivery_failed
+            _not_issued -> :link_not_issued
+          end
+
         %{result | profile: profile} |> Map.merge(%{access: access, access_url: access_url})
 
       {:error, reason} when is_atom(reason) ->
