@@ -27,7 +27,36 @@ A Professional MUST choose automatic or manual approval. Automatic mode MUST dir
 
 ### Requirement: Expiry, cancellation, attendance, and history
 
-An unresolved request MUST become `expired` when its start time arrives; it MUST remain in history and MUST NOT confirm, count as absence, or create a fine. Patient MAY cancel requested or confirmed appointments before start time without fine, freeing the slot. Professional over their agenda and Secretary over every agenda MAY cancel with a patient-visible reason and distinct origin; visibility MUST NOT imply automatic notification. Professional and Secretary MAY mark attended or no-show. A change of date, time, or consultation type MUST be cancellation plus a new appointment, never direct rescheduling.
+An unresolved request MUST become `expired` when its start time arrives; it MUST remain in history and MUST NOT confirm, count as absence, or create a fine. Expiry MUST remain an independent, idempotent flow, not a side effect of a rejected operation.
+
+Cancellation MUST be allowed only for `requested` or `confirmed` appointments strictly before their persisted start instant: Patient only for their own appointments, active Professional only over their agenda, and active Secretary over centre agendas, subject to existing session and authorization scopes. Staff cancellation MUST require a reason nonempty after trimming and MUST persist that normalized, patient-visible reason and distinct origin; Patient cancellation MUST NOT require a reason. Valid cancellation MUST free the slot without fine and preserve the appointment and its history. Reason/origin visibility MUST NOT create automatic notifications.
+
+Only authorized active Professional over their agenda and active Secretary over centre agendas MUST be allowed to mark `confirmed` appointments as `attended` at or after the persisted start instant or `no_show` at or after the persisted end instant. Retrospective recording MUST NOT impose an arbitrary elapsed-day cap while the appointment remains `confirmed`. Terminal outcomes MUST NOT be reclassified, reopened, or repeated as a new successful operation; other states MUST NOT gain new transitions.
+
+Temporal decisions MUST compare persisted start/end instants against the authoritative server clock at mutation time, revalidating after locking; the organization time zone MUST serve only calendar representation and selection, not a date-only cutoff. Client clocks, submitted times, or previously rendered controls MUST NOT determine eligibility. Rejection for time, state, reason, session, or scope MUST leave data, occupancy, relationships, payments, and history unchanged and MUST NOT append business events. Successful cancellation or attendance recording MUST preserve history and atomically append the existing lifecycle event; audit failure MUST roll back the mutation.
+
+A change of date, time, or consultation type MUST be a valid cancellation plus a new booking under the same applicable restrictions, never direct rescheduling or an exception for an appointment already started.
+
+#### Scenario: Exact start closes cancellation and opens attendance
+
+- GIVEN an authorized actor and an appointment whose persisted start instant equals the authoritative server instant
+- WHEN cancellation or attendance recording is attempted
+- THEN cancellation of `requested` or `confirmed` MUST be rejected without mutation
+- AND authorized staff MUST be allowed to mark a `confirmed` appointment `attended`, but MUST NOT mark it `no_show` before its end
+
+#### Scenario: End boundary and retrospective recording
+
+- GIVEN authorized staff and a `confirmed` appointment
+- WHEN the authoritative server instant equals or exceeds its persisted end, including days later
+- THEN either `attended` or `no_show` MUST be allowed without an arbitrary elapsed-day cap
+- AND after either terminal outcome, repeating or changing the result MUST be rejected without mutation
+
+#### Scenario: Calendar midnight does not change eligibility
+
+- GIVEN a `confirmed` appointment from 23:30 to 00:15 in the organization time zone
+- WHEN authorized staff records an outcome at local midnight during that appointment
+- THEN `attended` MUST be allowed and `no_show` MUST be rejected without mutation
+- AND crossing a local or UTC calendar date MUST NOT replace comparison of persisted instants
 
 ### Requirement: One-off agenda blocks
 
