@@ -152,3 +152,28 @@ En cumplimiento con la `docs/sprints/GUIA_TRABAJO_BETA.md`, se distingue explíc
 * **Estado:** Aprobado para implementación y verificación.
 * **Evidencia reproducible:** 44 pruebas ejecutadas y aprobadas exitosamente (`test/origen/patients/secretary_search_test.exs`, `test/origen_web/live/secretary_patient_live_test.exs` y `test/origen/patients_test.exs`).
 * **Trazabilidad:** Resuelve el contrato de #293 y sienta las bases de validación para #294, #295 y #296.
+
+---
+
+## 8. Addendum #562: Envío automático del magic link al registrar
+
+El alta asistida sigue sin crear acceso personal por sí misma (`register_absent_patient/2` conserva `email: nil`). La #562 agrega un paso opcional y separado sobre ese contrato:
+
+* **Campo separado:** el formulario de alta ofrece "Correo de acceso personal (opcional)", distinto del correo de contacto. El correo de contacto puede ser compartido y nunca habilita acceso (escenario C10 de #297).
+* **Operación:** `Patients.register_absent_patient_with_access/3`. Si el correo de acceso viene vacío, equivale exactamente al alta asistida. Si tiene formato inválido, se rechaza antes de crear nada (`{:error, :invalid_access_email}`).
+* **Orden:** primero se confirma la transacción del alta. Recién después se reutiliza `link_patient_access_email/4` (#297), que vincula el correo y emite el enlace con el mismo vencimiento, uso único, invalidación de enlaces previos y auditoría.
+* **Resultados separados:** Secretaría ve el resultado del alta y, aparte, el del acceso:
+  * `:sent`: el proveedor aceptó el envío. Aceptar no prueba que el mensaje haya llegado.
+  * `:delivery_failed`: el correo quedó vinculado y el enlace sigue válido, pero el proveedor falló.
+  * `{:not_linked, motivo}`: el paciente quedó registrado sin acceso (por ejemplo, porque el correo pertenece a otro paciente) y no se envió nada.
+* **Recuperación:** ante un fallo, el paciente pide un enlace nuevo desde el ingreso de pacientes (`/paciente/acceso`) o Secretaría vincula otro correo desde el resumen. No hace falta repetir el alta. Un fallo de envío nunca revierte ni duplica al paciente.
+* **Sin emisiones accidentales:** el envío ocurre solo en la confirmación exitosa del alta. Repetir la confirmación no crea otro paciente ni envía otro enlace (el DNI ya existe), y editar datos no reenvía.
+
+### Pruebas
+
+* `test/origen/patients/registration_access_test.exs`: alta sin correo de acceso, envío exitoso, formato inválido, alta rechazada, actor no autorizado, correo de otro paciente y fallos del proveedor (error, excepción y salida de proceso). Ninguna envía correo real.
+* `test/origen_web/live/secretary_patient_registration_access_test.exs`: campo opcional, envío único con reintento de la confirmación, alta sin acceso, formato inválido y correo de otro paciente.
+
+### Pendiente
+
+* La verificación en navegador y la prueba de recepción real con un paciente ficticio y una casilla autorizada dependen de #490 (proveedor real, remitente y URL pública HTTPS). Hasta entonces, la entrega real no está verificada.

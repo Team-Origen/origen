@@ -48,6 +48,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
     birthdate: :date,
     phone: :string,
     email: :string,
+    access_email: :string,
     gender: :string
   }
 
@@ -73,6 +74,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
        |> assign(:registration_document, nil)
        |> assign(:registration_identity, nil)
        |> assign(:registration_outcome, nil)
+       |> assign(:registration_access, nil)
        |> assign(:registration_error, false)
        |> assign(:assisted_booking_active, false)
        |> assign(:booking_professionals, [])
@@ -141,6 +143,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
            )
            |> assign(:registration_document, "#{doc_label(doc_type)} #{doc_num}")
            |> assign(:registration_outcome, nil)
+           |> assign(:registration_access, nil)
            |> assign(:registration_error, false)}
 
         {:ok, %{persona: persona, profile: profile}} ->
@@ -150,6 +153,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
            |> assign(:registration_form, nil)
            |> assign(:registration_document, nil)
            |> assign(:registration_outcome, nil)
+           |> assign(:registration_access, nil)
            |> assign(:registration_error, false)
            |> assign(:access_action, nil)
            |> assign(:access_form, nil)
@@ -223,6 +227,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
       {:noreply,
        socket
        |> assign(:registration_outcome, nil)
+       |> assign(:registration_access, nil)
        |> assign(:assisted_booking_active, true)
        |> assign(:booking_professionals, professionals)
        |> assign(:selected_prof_id, prof_id)
@@ -348,6 +353,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
     {:noreply,
      socket
      |> assign(:registration_outcome, nil)
+     |> assign(:registration_access, nil)
      |> assign(:access_action, :link)
      |> assign(:access_form, to_form(link_access_changeset(%{}), as: :access))
      |> assign(:access_error, nil)
@@ -360,6 +366,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
     {:noreply,
      socket
      |> assign(:registration_outcome, nil)
+     |> assign(:registration_access, nil)
      |> assign(:access_action, :replace)
      |> assign(:access_form, to_form(replace_access_changeset(%{}), as: :access))
      |> assign(:access_error, nil)
@@ -515,6 +522,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
     |> assign(:registration_document, nil)
     |> assign(:registration_identity, nil)
     |> assign(:registration_outcome, nil)
+    |> assign(:registration_access, nil)
     |> assign(:registration_error, false)
     |> assign(:assisted_booking_active, false)
     |> assign(:booking_professionals, [])
@@ -538,18 +546,38 @@ defmodule OrigenWeb.SecretaryPatientLive do
     changeset = register_changeset(params)
 
     if changeset.valid? do
-      case Patients.register_absent_patient(
+      case Patients.register_absent_patient_with_access(
              params,
              socket.assigns.current_internal_session.account_id
            ) do
-        {:ok, %{persona: persona, profile: profile, outcome: outcome}} ->
+        {:ok,
+         %{
+           persona: persona,
+           profile: profile,
+           outcome: outcome,
+           access: access,
+           access_url: access_url
+         }} ->
           {:noreply,
            socket
            |> assign(:search_result, %{persona: persona, profile: profile})
            |> assign(:registration_form, nil)
            |> assign(:registration_document, nil)
            |> assign(:registration_outcome, outcome)
+           |> assign(:registration_access, registration_access(access, profile))
+           |> assign(:access_url, access_url)
            |> assign(:registration_error, false)}
+
+        {:error, :invalid_access_email} ->
+          invalid =
+            changeset
+            |> Changeset.add_error(:access_email, "Debe ser un correo electrónico válido")
+            |> Map.put(:action, :validate)
+
+          {:noreply,
+           socket
+           |> assign(:registration_error, false)
+           |> assign(:registration_form, to_form(invalid, as: :registration))}
 
         {:error, %Changeset{} = backend_changeset} ->
           doc_errors = Keyword.get_values(backend_changeset.errors, :document_number)
@@ -603,6 +631,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
       :birthdate,
       :phone,
       :email,
+      :access_email,
       :gender
     ])
     |> Changeset.validate_required(
@@ -619,7 +648,28 @@ defmodule OrigenWeb.SecretaryPatientLive do
     |> validate_document_number_by_type()
     |> validate_birthdate()
     |> validate_optional_email()
+    |> validate_optional_access_email()
     |> Map.put(:action, :validate)
+  end
+
+  defp validate_optional_access_email(changeset) do
+    case Changeset.get_change(changeset, :access_email) do
+      email when is_binary(email) ->
+        if String.trim(email) == "" do
+          Changeset.put_change(changeset, :access_email, nil)
+        else
+          changeset
+          |> Changeset.put_change(:access_email, String.trim(email))
+          |> Changeset.validate_format(
+            :access_email,
+            ~r/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/,
+            message: "Debe ser un correo electrónico válido"
+          )
+        end
+
+      _ ->
+        changeset
+    end
   end
 
   defp link_access_changeset(params) do
@@ -750,7 +800,40 @@ defmodule OrigenWeb.SecretaryPatientLive do
   defp access_status_badge_color(:verified), do: "success"
 
   defp outcome_feedback(:created), do: "Persona registrada correctamente."
+
   defp outcome_feedback(:reused), do: "La persona ya estaba registrada y fue reutilizada."
+
+  # Registration and access delivery are reported separately (Issue #562):
+  # provider acceptance is not proof of receipt, and a failed or skipped send
+  # never undoes the registration.
+  defp registration_access(:not_requested, _profile), do: nil
+
+  defp registration_access(:sent, profile) do
+    {:info,
+     "El proveedor de correo aceptó el envío del enlace de acceso a #{profile.email}. " <>
+       "Si no llega, el paciente puede pedir uno nuevo desde el ingreso de pacientes."}
+  end
+
+  defp registration_access(:delivery_failed, profile) do
+    {:warning,
+     "El correo de acceso #{profile.email} quedó vinculado, pero no se pudo enviar el enlace. " <>
+       "El paciente puede pedir uno nuevo desde el ingreso de pacientes; no hace falta repetir el alta."}
+  end
+
+  defp registration_access({:not_linked, :email_already_in_use}, _profile) do
+    {:warning,
+     "El correo de acceso ya pertenece a otro paciente, así que no se vinculó ni se envió ningún enlace. " <>
+       "Podés vincular otro correo desde este resumen."}
+  end
+
+  defp registration_access({:not_linked, _reason}, _profile) do
+    {:warning,
+     "No se pudo vincular el correo de acceso ni enviar el enlace. " <>
+       "Podés intentarlo de nuevo desde este resumen; no hace falta repetir el alta."}
+  end
+
+  defp registration_access_color({:info, _message}), do: "info"
+  defp registration_access_color({:warning, _message}), do: "warning"
 
   defp load_professionals do
     case AssistedBooking.list_professionals() do
@@ -1055,6 +1138,15 @@ defmodule OrigenWeb.SecretaryPatientLive do
                     />
 
                     <.field
+                      field={@registration_form[:access_email]}
+                      type="email"
+                      label="Correo de acceso personal (opcional)"
+                      placeholder="paciente@correo.com"
+                      help_text="Solo del paciente, no compartido. Al registrar se le envía el enlace para ingresar."
+                      no_margin
+                    />
+
+                    <.field
                       field={@registration_form[:gender]}
                       type="select"
                       label="Género"
@@ -1093,6 +1185,16 @@ defmodule OrigenWeb.SecretaryPatientLive do
                   with_icon
                 >
                   {outcome_feedback(@registration_outcome)}
+                </.alert>
+
+                <.alert
+                  :if={@registration_access}
+                  id="registration-access-outcome"
+                  color={registration_access_color(@registration_access)}
+                  variant="callout"
+                  with_icon
+                >
+                  {elem(@registration_access, 1)}
                 </.alert>
 
                 <dl
