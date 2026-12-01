@@ -5,10 +5,14 @@ defmodule OrigenWeb.PatientManagementLive do
 
   use OrigenWeb, :live_view
 
+  alias Ecto.Changeset
   alias Origen.Patients.PatientManagement
   alias OrigenWeb.Components.PatientManagementComponents
 
   on_mount {OrigenWeb.InternalAuthLive, :ensure_authenticated}
+
+  @link_access_types %{email: :string}
+  @replace_access_types %{new_email: :string, reason: :string}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -26,6 +30,11 @@ defmodule OrigenWeb.PatientManagementLive do
        |> assign(:patient, nil)
        |> assign(:current_professional_identity, socket.assigns[:current_professional_identity])
        |> assign(:secretary_identity, socket.assigns[:secretary_identity])
+       |> assign(:access_action, nil)
+       |> assign(:access_form, nil)
+       |> assign(:access_error, nil)
+       |> assign(:access_feedback, nil)
+       |> assign(:academic_access_url, nil)
        |> assign_navigation_identity()}
     else
       {:ok, redirect(socket, to: "/")}
@@ -38,30 +47,208 @@ defmodule OrigenWeb.PatientManagementLive do
 
   def handle_params(params, _uri, socket) do
     case parse_id(Map.get(params, "id")) do
-      {:ok, patient_id} -> {:noreply, load_detail(socket, patient_id)}
+      {:ok, patient_id} -> {:noreply, load_detail(socket, patient_id, reset_access: true)}
       :error -> {:noreply, deny(socket)}
     end
+  end
+
+  @impl true
+  def handle_event(
+        "open_link_access",
+        _params,
+        %{assigns: %{patient: %{id: patient_id}}} = socket
+      ) do
+    case PatientManagement.detail(socket.assigns.current_internal_session, patient_id) do
+      {:ok, %{email: nil}} -> {:noreply, open_link_form(socket)}
+      {:ok, _patient} -> {:noreply, socket}
+      {:error, :unauthorized} -> {:noreply, deny(socket)}
+    end
+  end
+
+  def handle_event(
+        "open_replace_access",
+        _params,
+        %{assigns: %{patient: %{id: patient_id}}} = socket
+      ) do
+    case PatientManagement.detail(socket.assigns.current_internal_session, patient_id) do
+      {:ok, %{email: email}} when is_binary(email) -> {:noreply, open_replace_form(socket)}
+      {:ok, _patient} -> {:noreply, socket}
+      {:error, :unauthorized} -> {:noreply, deny(socket)}
+    end
+  end
+
+  def handle_event("cancel_access_action", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:access_action, nil)
+     |> assign(:access_form, nil)
+     |> assign(:access_error, nil)
+     |> assign(:academic_access_url, nil)}
+  end
+
+  def handle_event(
+        "validate_link_access",
+        %{"access" => params},
+        %{assigns: %{access_action: :link, patient: %{email: nil}}} = socket
+      )
+      when is_map(params) do
+    changeset = link_access_changeset(params) |> Map.put(:action, :validate)
+    {:noreply, assign(socket, :access_form, to_form(changeset, as: :access))}
+  end
+
+  def handle_event("validate_link_access", _params, socket), do: {:noreply, socket}
+
+  def handle_event(
+        "validate_replace_access",
+        %{"access" => params},
+        %{assigns: %{access_action: :replace, patient: %{email: email}}} = socket
+      )
+      when is_map(params) and is_binary(email) do
+    changeset = replace_access_changeset(params) |> Map.put(:action, :validate)
+    {:noreply, assign(socket, :access_form, to_form(changeset, as: :access))}
+  end
+
+  def handle_event("validate_replace_access", _params, socket), do: {:noreply, socket}
+
+  def handle_event(
+        "submit_link_access",
+        %{"access" => params},
+        %{assigns: %{access_action: :link, patient: %{id: patient_id, email: nil}}} = socket
+      )
+      when is_map(params) do
+    changeset = link_access_changeset(params)
+
+    if changeset.valid? do
+      case PatientManagement.link_access_email(
+             socket.assigns.current_internal_session,
+             patient_id,
+             Changeset.get_field(changeset, :email)
+           ) do
+        {:ok, result} ->
+          {:noreply,
+           socket
+           |> clear_access_form()
+           |> assign(
+             :access_feedback,
+             "Correo de acceso vinculado exitosamente. Se ha enviado el enlace de comprobación de posesión."
+           )
+           |> assign(:academic_access_url, academic_access_url(socket, result))
+           |> refresh_detail()}
+
+        {:error, reason} ->
+          handle_access_error(socket, reason)
+      end
+    else
+      {:noreply,
+       assign(socket, :access_form, to_form(Map.put(changeset, :action, :validate), as: :access))}
+    end
+  end
+
+  def handle_event("submit_link_access", _params, socket), do: {:noreply, socket}
+
+  def handle_event(
+        "submit_replace_access",
+        %{"access" => params},
+        %{assigns: %{access_action: :replace, patient: %{id: patient_id, email: email}}} = socket
+      )
+      when is_map(params) and is_binary(email) do
+    changeset = replace_access_changeset(params)
+
+    if changeset.valid? do
+      case PatientManagement.replace_access_email(
+             socket.assigns.current_internal_session,
+             patient_id,
+             Changeset.get_field(changeset, :new_email),
+             Changeset.get_field(changeset, :reason)
+           ) do
+        {:ok, result} ->
+          {:noreply,
+           socket
+           |> clear_access_form()
+           |> assign(
+             :access_feedback,
+             "Correo de acceso reemplazado exitosamente. Se invalidaron los accesos y enlaces anteriores y se envió el enlace de comprobación al nuevo correo."
+           )
+           |> assign(:academic_access_url, academic_access_url(socket, result))
+           |> refresh_detail()}
+
+        {:error, reason} ->
+          handle_access_error(socket, reason)
+      end
+    else
+      {:noreply,
+       assign(socket, :access_form, to_form(Map.put(changeset, :action, :validate), as: :access))}
+    end
+  end
+
+  def handle_event("submit_replace_access", _params, socket), do: {:noreply, socket}
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp open_link_form(socket) do
+    socket
+    |> assign(:access_action, :link)
+    |> assign(:access_form, to_form(link_access_changeset(%{}), as: :access))
+    |> assign(:access_error, nil)
+    |> assign(:academic_access_url, nil)
+  end
+
+  defp open_replace_form(socket) do
+    socket
+    |> assign(:access_action, :replace)
+    |> assign(:access_form, to_form(replace_access_changeset(%{}), as: :access))
+    |> assign(:access_error, nil)
+    |> assign(:academic_access_url, nil)
   end
 
   defp load_list(socket) do
     case PatientManagement.list(socket.assigns.current_internal_session) do
       {:ok, patients} ->
-        assign(socket, patients: patients, patient: nil)
+        socket
+        |> assign(patients: patients, patient: nil)
+        |> reset_access_state()
 
       {:error, :unauthorized} ->
         deny(socket)
     end
   end
 
-  defp load_detail(socket, patient_id) do
+  defp load_detail(socket, patient_id, opts \\ []) do
     case PatientManagement.detail(socket.assigns.current_internal_session, patient_id) do
       {:ok, patient} ->
-        assign(socket, patient: patient, patients: [])
+        socket = assign(socket, patient: patient, patients: [])
+        if Keyword.get(opts, :reset_access, false), do: reset_access_state(socket), else: socket
 
       {:error, :unauthorized} ->
         deny(socket)
     end
   end
+
+  defp refresh_detail(socket), do: load_detail(socket, socket.assigns.patient.id)
+
+  defp handle_access_error(socket, :unauthorized), do: {:noreply, deny(socket)}
+
+  defp handle_access_error(socket, reason),
+    do: {:noreply, assign(socket, :access_error, access_error_message(reason))}
+
+  defp clear_access_form(socket) do
+    socket
+    |> assign(:access_action, nil)
+    |> assign(:access_form, nil)
+    |> assign(:access_error, nil)
+  end
+
+  defp reset_access_state(socket) do
+    socket
+    |> clear_access_form()
+    |> assign(:access_feedback, nil)
+    |> assign(:academic_access_url, nil)
+  end
+
+  defp academic_access_url(%{assigns: %{role: :secretary}}, %{access_url: url})
+       when is_binary(url),
+       do: url
+
+  defp academic_access_url(_socket, _result), do: nil
 
   defp assign_navigation_identity(socket) do
     case socket.assigns.role do
@@ -105,6 +292,45 @@ defmodule OrigenWeb.PatientManagementLive do
   defp parse_id(_), do: :error
 
   defp deny(socket), do: redirect(socket, to: "/")
+
+  defp link_access_changeset(params) do
+    {%{}, @link_access_types}
+    |> Changeset.cast(params, [:email])
+    |> Changeset.validate_required([:email], message: "El correo es obligatorio")
+    |> Changeset.validate_format(
+      :email,
+      ~r/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/,
+      message: "Debe ser un correo electrónico válido"
+    )
+  end
+
+  defp replace_access_changeset(params) do
+    {%{}, @replace_access_types}
+    |> Changeset.cast(params, [:new_email, :reason])
+    |> Changeset.validate_required([:new_email, :reason], message: "Este campo es obligatorio")
+    |> Changeset.validate_format(
+      :new_email,
+      ~r/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/,
+      message: "Debe ser un correo electrónico válido"
+    )
+  end
+
+  defp access_error_message(:reason_required),
+    do: "Debe ingresar un motivo para el reemplazo del correo."
+
+  defp access_error_message(:same_email),
+    do: "El nuevo correo no puede ser igual al correo actual."
+
+  defp access_error_message(:email_already_in_use),
+    do: "Este correo ya está registrado por otra cuenta de paciente."
+
+  defp access_error_message(:invalid_email), do: "El formato del correo es inválido."
+
+  defp access_error_message(:already_has_access_email),
+    do: "El paciente ya posee un correo de acceso vinculado."
+
+  defp access_error_message(_),
+    do: "No se pudo actualizar el correo de acceso. Verifique los datos."
 
   @impl true
   def render(assigns) do
@@ -224,7 +450,24 @@ defmodule OrigenWeb.PatientManagementLive do
                   </dd>
                 </dl>
 
-                <PatientManagementComponents.access_maintenance patient={@patient} />
+                <.alert
+                  :if={@access_feedback}
+                  id="access-feedback"
+                  color="success"
+                  variant="callout"
+                  with_icon
+                >
+                  {@access_feedback}
+                </.alert>
+
+                <PatientManagementComponents.access_maintenance
+                  patient={@patient}
+                  role={@role}
+                  access_action={@access_action}
+                  access_form={@access_form}
+                  access_error={@access_error}
+                  academic_access_url={@academic_access_url}
+                />
               </.card_content>
             </.card>
           </section>
