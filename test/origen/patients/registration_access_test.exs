@@ -228,6 +228,31 @@ defmodule Origen.Patients.RegistrationAccessTest do
       refute_email_sent()
     end
 
+    test "replacing an access email reports a link that could not be issued", %{
+      secretary_id: secretary_id
+    } do
+      {:ok, %{profile: profile}} =
+        Patients.register_absent_patient_with_access(
+          Map.put(@base_attrs, "access_email", "mateo.fernandez@example.test"),
+          secretary_id
+        )
+
+      assert_email_sent()
+      reject_audit_event!("magic_link_issued")
+
+      assert {:ok, %{outcome: :replaced, access_url: nil, delivery: :not_issued}} =
+               Patients.replace_patient_access_email(
+                 profile.id,
+                 "mateo.nuevo@example.test",
+                 secretary_id,
+                 "Cambio solicitado por el paciente"
+               )
+
+      assert Repo.get!(PatientProfile, profile.id).email == "mateo.nuevo@example.test"
+      assert links_for("mateo.nuevo@example.test") == []
+      refute_email_sent()
+    end
+
     test "a link-issuance audit failure on self-request sends nothing", %{
       secretary_id: secretary_id
     } do
