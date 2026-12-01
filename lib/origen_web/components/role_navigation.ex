@@ -189,6 +189,7 @@ defmodule OrigenWeb.RoleNavigation do
   defp items(:professional) do
     [
       {"agenda", "Agenda", ~p"/profesional/agenda"},
+      {"history", "Historial", ~p"/profesional/agenda/historial"},
       {"requests", "Solicitudes", ~p"/profesional/solicitudes"},
       {"summary", "Resumen económico", ~p"/profesional/resumen-economico"},
       {"settings", "Ajustes", ~p"/profesional/ajustes"}
@@ -198,6 +199,7 @@ defmodule OrigenWeb.RoleNavigation do
   defp items(:secretary) do
     [
       {"agenda", "Agenda", ~p"/secretaria/agenda"},
+      {"history", "Historial", ~p"/secretaria/agenda/historial"},
       {"patients", "Pacientes", ~p"/secretaria/pacientes"},
       {"summary", "Resumen económico", ~p"/secretaria/resumen-economico"}
     ]

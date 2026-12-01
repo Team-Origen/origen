@@ -61,7 +61,10 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
     id = hd(history).id
 
     {:ok, view, _} =
-      live(put_internal_session(context.conn, context.prof_token), ~p"/profesional/agenda")
+      live(
+        put_internal_session(context.conn, context.prof_token),
+        ~p"/profesional/agenda/historial"
+      )
 
     card = "#professional-history-appointment-#{id}"
     assert has_element?(view, "#{card} h3", "Consulta General — Mario Bros")
