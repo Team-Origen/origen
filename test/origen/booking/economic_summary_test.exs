@@ -60,7 +60,9 @@ defmodule Origen.Booking.EconomicSummaryTest do
     end
 
     rejected = appointment!(f, ~D[2026-11-14], 9, "requested", "9000")
-    assert {:ok, %{status: "cancelled"}} = Booking.reject_request(f.professional_id, rejected.id)
+
+    assert {:ok, %{status: "cancelled"}} =
+             Booking.reject_request(f.professional_id, rejected.id, now: ~U[2026-11-14 08:00:00Z])
 
     assert {:ok, summary} = Booking.economic_summary(professional, f.professional_id, @range)
     assert zero_summary?(summary)
