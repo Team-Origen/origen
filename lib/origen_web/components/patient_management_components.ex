@@ -186,7 +186,7 @@ defmodule OrigenWeb.Components.PatientManagementComponents do
             required
             no_margin
           />
-          <div class="flex justify-end gap-2">
+          <div class="flex flex-wrap justify-end gap-2">
             <.button
               type="button"
               id="cancel-link-access"
@@ -197,7 +197,13 @@ defmodule OrigenWeb.Components.PatientManagementComponents do
             >
               Cancelar
             </.button>
-            <.button type="submit" id="submit-link-access" color="primary" size="sm">
+            <.button
+              type="submit"
+              id="submit-link-access"
+              color="primary"
+              size="sm"
+              class="max-w-full whitespace-normal text-center"
+            >
               Vincular y enviar Magic Link
             </.button>
           </div>
@@ -249,7 +255,7 @@ defmodule OrigenWeb.Components.PatientManagementComponents do
             required
             no_margin
           />
-          <div class="flex justify-end gap-2">
+          <div class="flex flex-wrap justify-end gap-2">
             <.button
               type="button"
               id="cancel-replace-access"
@@ -260,7 +266,13 @@ defmodule OrigenWeb.Components.PatientManagementComponents do
             >
               Cancelar
             </.button>
-            <.button type="submit" id="submit-replace-access" color="primary" size="sm">
+            <.button
+              type="submit"
+              id="submit-replace-access"
+              color="primary"
+              size="sm"
+              class="max-w-full whitespace-normal text-center"
+            >
               Confirmar reemplazo y enviar Magic Link
             </.button>
           </div>
