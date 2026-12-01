@@ -498,6 +498,9 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       assert html =~ "Confirmado"
       refute html =~ "Tel:"
       refute html =~ "+5491144445555"
+      refute html =~ "Acceso:"
+      refute html =~ "Sin acceso"
+      refute has_element?(view, "[phx-click=open_link_access]")
       refute has_element?(view, "[phx-click=open_replace_access]")
       assert html =~ "DNI: 35111222"
 
@@ -510,12 +513,13 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       assert has_element?(view, "#agenda-appointments-list")
     end
 
-    test "link and replace capabilities remain available without the replace card button", %{
-      conn: conn,
-      prof_token: prof_token,
-      professional_id: prof_id,
-      patient_1: patient
-    } do
+    test "agenda removes relocated patient access maintenance while retaining appointment identity",
+         %{
+           conn: conn,
+           prof_token: prof_token,
+           professional_id: prof_id,
+           patient_1: patient
+         } do
       Repo.query!("UPDATE patient_profiles SET email = NULL WHERE id = $1", [patient.profile_id])
 
       insert_appointment!(
@@ -526,45 +530,18 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
         "confirmed"
       )
 
-      conn = put_internal_session(conn, prof_token)
-      {:ok, view, _html} = live(conn, ~p"/profesional/agenda?date=2026-10-15")
+      {:ok, view, html} =
+        live(put_internal_session(conn, prof_token), ~p"/profesional/agenda?date=2026-10-15")
 
-      assert has_element?(view, "#patient-access-status-#{patient.profile_id}", "Sin acceso")
-      view |> element("#btn-open-link-access-#{patient.profile_id}") |> render_click()
-
-      view
-      |> form("#patient-access-form-fields-#{patient.profile_id}",
-        access: %{"email" => "mario@example.test"}
-      )
-      |> render_submit()
-
-      assert has_element?(view, "#professional-access-feedback", "Correo de acceso vinculado")
-
-      assert has_element?(
-               view,
-               "#patient-access-status-#{patient.profile_id}",
-               "Pendiente de verificación"
-             )
-
-      refute has_element?(view, "#btn-open-replace-access-#{patient.profile_id}")
-      render_click(view, "open_replace_access", %{"patient-id" => to_string(patient.profile_id)})
-
-      view
-      |> form("#patient-access-form-fields-#{patient.profile_id}",
-        access: %{
-          "new_email" => "mario.nuevo@example.test",
-          "reason" => "El paciente perdió acceso al correo anterior"
-        }
-      )
-      |> render_submit()
-
-      assert has_element?(view, "#professional-access-feedback", "Correo de acceso reemplazado")
-
-      assert has_element?(
-               view,
-               "#patient-access-status-#{patient.profile_id}",
-               "Pendiente de verificación"
-             )
+      assert html =~ "Mario Bros"
+      assert html =~ "DNI: 35111222"
+      assert html =~ "09:00 - 09:30"
+      refute has_element?(view, "#patient-access-status-#{patient.profile_id}")
+      refute has_element?(view, "[phx-click=open_link_access]")
+      refute has_element?(view, "[phx-click=open_replace_access]")
+      refute html =~ "Acceso:"
+      refute html =~ "Vincular correo"
+      refute html =~ "Reemplazar correo"
     end
 
     test "verified access is hidden on the card but possession and patient details remain intact",
@@ -599,12 +576,14 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
         live(put_internal_session(conn, prof_token), ~p"/profesional/agenda?date=2026-10-15")
 
       refute has_element?(view, "#patient-access-status-#{patient.profile_id}")
+      refute has_element?(view, "[phx-click=open_link_access]")
       refute has_element?(view, "[phx-click=open_replace_access]")
       refute render(view) =~ "Acceso verificado"
+      refute render(view) =~ "Acceso:"
+      refute render(view) =~ email
       refute render(view) =~ "+5491144445555"
       assert render(view) =~ "Mario Bros"
       assert render(view) =~ "DNI: 35111222"
-      assert render(view) =~ "Acceso: #{email}"
       assert render(view) =~ "09:00 - 09:30"
       assert render(view) =~ "Consulta General"
       assert Origen.PatientAccess.access_status(email) == :verified
