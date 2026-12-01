@@ -93,6 +93,7 @@ defmodule OrigenWeb.Router do
       live "/resumen-economico", EconomicSummaryLive, :professional
       live "/solicitudes", ProfessionalRequestsLive, :index
       live "/agenda", ProfessionalAgendaLive, :index
+      live "/agenda/historial", OperationalHistoryLive, :professional
       live "/agenda/crear", ProfessionalPatientSelectionLive, :index
     end
 

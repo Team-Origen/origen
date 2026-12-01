@@ -47,13 +47,15 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
         ] do
       Application.put_env(:origen, :organization_timezone, timezone)
 
-      {:ok, view, _html} =
+      {:ok, agenda_view, _html} =
         live(conn, ~p"/profesional/agenda?date=#{Date.to_iso8601(agenda_date)}")
 
-      daily_card = view |> element("#appointment-#{appointment.id}") |> render()
+      {:ok, history_view, _history_html} = live(conn, ~p"/profesional/agenda/historial")
+
+      daily_card = agenda_view |> element("#appointment-#{appointment.id}") |> render()
 
       history_card =
-        view |> element("#professional-history-appointment-#{appointment.id}") |> render()
+        history_view |> element("#professional-history-appointment-#{appointment.id}") |> render()
 
       assert daily_card =~ "#{expected_start} - #{expected_end}"
       assert history_card =~ expected_start
@@ -96,7 +98,7 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
                now: now
              )
 
-    {:ok, view, html} = live(conn, ~p"/profesional/agenda")
+    {:ok, view, html} = live(conn, ~p"/profesional/agenda/historial")
 
     for text <- ["Origen:", "Profesional", "Motivo:", "Guardia reprogramada"] do
       assert has_element?(

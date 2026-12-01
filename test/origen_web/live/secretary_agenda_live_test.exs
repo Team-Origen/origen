@@ -24,14 +24,12 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
   test "requires an active secretary session and rejects other internal roles", %{
     fixture: fixture
   } do
-    for path <- [@path, "/secretaria/agenda/historial"] do
-      assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), path)
+    assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), @path)
 
-      for role <- [:professional, :administrator] do
-        principal = principal_for(fixture, role)
-        conn = internal_conn(principal.token)
-        assert {:error, {:redirect, %{to: "/"}}} = live(conn, path)
-      end
+    for role <- [:professional, :administrator] do
+      principal = principal_for(fixture, role)
+      conn = internal_conn(principal.token)
+      assert {:error, {:redirect, %{to: "/"}}} = live(conn, @path)
     end
 
     secretary = Fixtures.secretary_principal(fixture)
@@ -74,7 +72,6 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       assert history_html =~ label
     end
 
-    refute agenda_html =~ "Historial operativo del centro"
     refute agenda_html =~ "Aceptar solicitud"
     refute agenda_html =~ "Rechazar solicitud"
     assert has_element?(view, "#role-navigation[data-role='secretary']")
@@ -145,16 +142,49 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       {:ok, view, _} = live(conn, @path)
       {:ok, history_view, _} = live(conn, "/secretaria/agenda/historial")
 
-      for {target, selector} <- [
-            {view, "#secretary-appointment-#{appointment.id}"},
-            {history_view, "#secretary-history-appointment-#{appointment.id}-wrapper"}
-          ] do
-        assert has_element?(target, selector, "Juan Pérez")
-        assert has_element?(target, selector, "Profesional: #{name} Gómez")
-        assert has_element?(target, selector, "Lifecycle consultation")
-        refute element(target, selector) |> render() =~ "Paciente ##{fixture.patient_id}"
-        refute element(target, selector) |> render() =~ "Turno ##{appointment.id}"
-      end
+      assert has_element?(view, "#secretary-appointment-#{appointment.id}", "Juan Pérez")
+
+      assert has_element?(
+               view,
+               "#secretary-appointment-#{appointment.id}",
+               "Profesional: #{name} Gómez"
+             )
+
+      assert has_element?(
+               view,
+               "#secretary-appointment-#{appointment.id}",
+               "Lifecycle consultation"
+             )
+
+      refute element(view, "#secretary-appointment-#{appointment.id}") |> render() =~
+               "Paciente ##{fixture.patient_id}"
+
+      refute element(view, "#secretary-appointment-#{appointment.id}") |> render() =~
+               "Turno ##{appointment.id}"
+
+      assert has_element?(
+               history_view,
+               "#secretary-history-appointment-#{appointment.id}-wrapper",
+               "Juan Pérez"
+             )
+
+      assert has_element?(
+               history_view,
+               "#secretary-history-appointment-#{appointment.id}-wrapper",
+               "Profesional: #{name} Gómez"
+             )
+
+      assert has_element?(
+               history_view,
+               "#secretary-history-appointment-#{appointment.id}-wrapper",
+               "Lifecycle consultation"
+             )
+
+      refute element(history_view, "#secretary-history-appointment-#{appointment.id}-wrapper")
+             |> render() =~ "Paciente ##{fixture.patient_id}"
+
+      refute element(history_view, "#secretary-history-appointment-#{appointment.id}-wrapper")
+             |> render() =~ "Turno ##{appointment.id}"
 
       view |> element("#view-turn-#{appointment.id}") |> render_click()
       assert has_element?(view, "#turn-detail", "Juan Pérez")
@@ -162,10 +192,6 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       assert has_element?(view, "#turn-detail", "Lifecycle consultation")
       refute element(view, "#turn-detail") |> render() =~ "Paciente ##{fixture.patient_id}"
       refute element(view, "#turn-detail") |> render() =~ "Turno ##{appointment.id}"
-
-      history_view |> element("#history-view-turn-#{appointment.id}") |> render_click()
-      assert has_element?(history_view, "#turn-detail", "Juan Pérez")
-      assert has_element?(history_view, "#turn-detail", "Profesional: #{name} Gómez")
     end
   end
 

@@ -6,23 +6,22 @@ defmodule OrigenWeb.OperationalHistoryLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    if socket.assigns.current_role == :secretary do
+    role = socket.assigns.live_action
+
+    if socket.assigns.current_role == role do
       socket =
         socket
         |> assign(
-          role: :secretary,
-          page_title: "Historial del centro",
+          role: role,
+          page_title:
+            if(role == :professional, do: "Historial operativo", else: "Historial del centro"),
           selected_appointment: nil,
           history: [],
           history_error: nil,
           organization_timezone: Application.fetch_env!(:origen, :organization_timezone),
-          secretary_identity: nil,
-          current_professional_identity: nil
+          secretary_identity: nil
         )
-        |> assign(
-          :secretary_identity,
-          secretary_identity(socket.assigns.current_internal_session)
-        )
+        |> assign_navigation_identity()
         |> load_history()
 
       {:ok, socket}
@@ -45,8 +44,29 @@ defmodule OrigenWeb.OperationalHistoryLive do
     {:noreply, assign(socket, selected_appointment: nil)}
   end
 
-  def handle_event("retry", _params, socket), do: {:noreply, load_history(socket)}
+  def handle_event("retry", _params, %{assigns: %{role: :secretary}} = socket),
+    do: {:noreply, load_history(socket)}
+
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp assign_navigation_identity(socket) do
+    case socket.assigns.role do
+      :professional ->
+        assign(
+          socket,
+          :current_professional_identity,
+          socket.assigns[:current_professional_identity]
+        )
+
+      :secretary ->
+        socket
+        |> assign(:current_professional_identity, nil)
+        |> assign(
+          :secretary_identity,
+          secretary_identity(socket.assigns.current_internal_session)
+        )
+    end
+  end
 
   defp secretary_identity(principal) do
     case Origen.Accounts.get_own_navigation_identity(principal) do
@@ -57,8 +77,11 @@ defmodule OrigenWeb.OperationalHistoryLive do
 
   defp load_history(socket) do
     case Booking.list_appointment_history(socket.assigns.current_internal_session) do
-      {:ok, history} -> assign(socket, history: history, history_error: nil)
-      {:error, _reason} -> assign(socket, history: [], history_error: :unavailable)
+      {:ok, history} ->
+        assign(socket, history: history, history_error: nil)
+
+      {:error, _reason} ->
+        assign(socket, history: [], history_error: :unavailable)
     end
   end
 
@@ -74,6 +97,7 @@ defmodule OrigenWeb.OperationalHistoryLive do
     <main class="min-h-screen bg-[#F6F6F4] px-4 py-8 sm:px-6 lg:px-8">
       <div class="mx-auto max-w-5xl space-y-6">
         <OperationalHistory.history
+          role={@role}
           history={@history}
           history_error={@history_error}
           organization_timezone={@organization_timezone}
@@ -85,7 +109,7 @@ defmodule OrigenWeb.OperationalHistoryLive do
           appointment={@selected_appointment}
           principal={@current_internal_session}
           timezone={@organization_timezone}
-          professional_name={@selected_appointment.professional_name}
+          professional_name={Map.get(@selected_appointment, :professional_name)}
         />
       </div>
     </main>

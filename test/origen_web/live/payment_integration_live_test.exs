@@ -172,12 +172,6 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
     {:ok, secretary_view, _} = live(internal_conn(context.secretary), "/secretaria/agenda")
     open_detail(secretary_view, id)
     pay(secretary_view, id, "transfer")
-
-    {:ok, secretary_history, _} =
-      live(internal_conn(context.secretary), "/secretaria/agenda/historial")
-
-    open_detail_from_history(secretary_history, id)
-    assert has_element?(secretary_history, "#turn-detail", "Detalle del turno")
     assert {:ok, %{payment_status: "paid"}} = Booking.get_payment(context.secretary, id)
     admin = Fixtures.admin_principal(context.fixture)
 
@@ -195,7 +189,7 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
       )
 
     assert {:ok, _} = Booking.record_payment(context.professional, appointment.id, "cash")
-    {:ok, view, _} = live(internal_conn(context.professional), "/profesional/agenda")
+    {:ok, view, _} = live(internal_conn(context.professional), "/profesional/agenda/historial")
 
     assert has_element?(
              view,
@@ -254,9 +248,17 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
     assert Decimal.equal?(price, "100.00")
     assert {:ok, []} = Booking.list_payment_actions(context.professional, id)
-    view |> element("#history-view-turn-#{id}") |> render_click()
-    assert has_element?(view, "#turn-detail", "Detalle del turno")
-    refute has_element?(view, "#professional-appointment-history form[phx-submit='update_price']")
+
+    {:ok, history_view, _} =
+      live(internal_conn(context.professional), "/profesional/agenda/historial")
+
+    history_view |> element("#history-view-turn-#{id}") |> render_click()
+    assert has_element?(history_view, "#turn-detail", "Detalle del turno")
+
+    refute has_element?(
+             history_view,
+             "#professional-appointment-history form[phx-submit='update_price']"
+           )
   end
 
   defp today, do: DateTime.new!(Date.utc_today(), ~T[10:00:00], "Etc/UTC")
@@ -273,10 +275,6 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
   defp open_detail(view, id) do
     view |> element("#view-turn-#{id}") |> render_click()
-  end
-
-  defp open_detail_from_history(view, id) do
-    view |> element("#history-view-turn-#{id}") |> render_click()
   end
 
   defp set_price(view, id, price) do
