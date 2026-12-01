@@ -17,7 +17,7 @@ Este documento prepara [#471](https://github.com/Team-Origen/origen/issues/471) 
 | --- | --- |
 | [#471](https://github.com/Team-Origen/origen/issues/471) y [#527](https://github.com/Team-Origen/origen/issues/527) | Reorganizar la consulta y gestión sin rediseñar las pantallas, conservar los recorridos de reserva y no ampliar permisos. |
 | [Propuesta](../../../openspec/changes/health-center-beta-core/proposal.md) | Identidad única por DNI, acceso por correo vinculado, alcance de roles, exclusiones beta y conservación de historia. |
-| [Diseño](../../../openspec/changes/health-center-beta-core/design.md) | Default-deny, Profesional limitado a pacientes relacionados, Secretaría con alcance operativo del centro y obligaciones futuras de autorización. |
+| [Diseño](../../../openspec/changes/health-center-beta-core/design.md) | Default-deny, Profesional limitado a pacientes relacionados, Secretaría con alcance compartido de la instalación y obligaciones futuras de autorización. |
 | [Identidad y acceso](../../../openspec/changes/health-center-beta-core/specs/patient-identity-and-access/spec.md) | Alta asistida, correo de acceso, correcciones de identidad y rechazo de DNI duplicado. Permite la operación; no demuestra que exista un editor reutilizable. |
 | [Guía de trabajo](../GUIA_TRABAJO_BETA.md) | Contrato como slice independiente, mapa reutilizar/adaptar/crear/retirar, dependencias, aprobación y evidencia. |
 | [Convención de URLs](../../navigation/URL_CONVENTIONS.md) | Rutas por rol en español, identificador opaco, sin DNI/teléfono/correo en URLs y coordinación separada de navbar. |
@@ -40,7 +40,7 @@ Se adopta una **página de detalle dedicada**, en lugar de fijar modal o panel l
 - La unidad consultable es el **perfil de paciente** vinculado a una Persona identificada por DNI. Una Persona sin perfil no es un paciente consultable por este recorrido.
 - Profesional: el listado contiene sólo perfiles completados con relación persistida con el Profesional autenticado. La relación existente representa la población operativa autorizada; no se presume acceso por tener el mismo centro o por ser un rol válido.
 - La búsqueda exacta por DNI en el selector actual puede localizar un perfil completado no relacionado, con proyección mínima para continuar una reserva. Esa coincidencia **no** concede detalle administrativo, no crea relación y no convierte la búsqueda de reserva en un listado global.
-- Secretaría: el contrato permite el listado operativo del centro, pero debe implementarse con alcance de servidor. La función actual `Patients.search_persona_by_document/3` prueba el flujo exacto de búsqueda y registro, no un listado general ni una autorización reutilizable sin adaptación.
+- Secretaría: una Secretaría activa puede listar y consultar todos los perfiles de paciente completos de esta instalación, incluso los que no tienen turnos ni relaciones persistidas, y usar sobre ellos únicamente las operaciones de correo ya existentes. El alcance compartido de la instalación se verifica en servidor; no se agrega un modelo separado de centros, membresías o pertenencias. La función actual `Patients.search_persona_by_document/3` prueba el flujo exacto de búsqueda y registro, no sustituye este listado ni la autorización revalidada.
 - No se enumeran Personas ajenas, perfiles incompletos, identidades sin perfil, pacientes de otro alcance ni datos clínicos o historia de turnos.
 
 ### 2.3 Datos visibles y edición
@@ -68,7 +68,7 @@ El prefijo de rol organiza la navegación; no concede permisos. La lista, el det
 | --- | --- |
 | Profesional activo y paciente relacionado por relación persistida | Puede listar la proyección mínima y abrir el detalle autorizado de ese paciente. |
 | Profesional activo y paciente sólo encontrado por DNI exacto, no relacionado | Puede conservar la proyección mínima necesaria para el flujo de reserva; no obtiene detalle administrativo ni relación por esa coincidencia. |
-| Secretaría activa y paciente operativo del centro | Puede listar/abrir el detalle según el alcance de centro validado en servidor y conservar búsqueda, alta y reserva asistida. |
+| Secretaría activa y perfil completado de esta instalación | Puede listar/abrir el detalle de cualquier perfil completado de la instalación, incluso sin turnos ni relaciones, y usar sólo las operaciones de correo existentes; conserva búsqueda, alta y reserva asistida. |
 | Profesional/Secretaría con paciente ajeno al alcance, desconocido, perfil incompleto o Persona sin perfil | Rechazo no divulgante; no debe distinguir existencia, relación o datos fuera del alcance. |
 | Cuenta inactiva/revocada, rol equivocado, sesión inválida o anónima | Rechazo default-deny sin datos ni mutaciones. |
 | Administrador o Paciente intentando gestión administrativa | Rechazo; el rol no recibe autoridad implícita. |
@@ -84,7 +84,7 @@ Son obligaciones para Backend/Interfaz/Integración, no evidencia de que la func
 | G1 | Profesional activo abre su listado | Sólo aparecen sus perfiles completados relacionados; cada fila muestra nombre, apellido y DNI, sin teléfono, correo, actividad ni ID interno. |
 | G2 | Profesional intenta abrir por URL directa un paciente de otro Profesional, no relacionado, perfil incompleto o Persona sin perfil | Rechazo no divulgante, incluso tras recarga; no se crea relación ni cambia ningún contador. |
 | G3 | Profesional busca por DNI exacto un perfil no relacionado desde `/profesional/agenda/crear` | Conserva sólo la proyección mínima del selector; no muestra detalle administrativo, no crea relación y no cambia datos al buscar, seleccionar o cancelar. |
-| G4 | Secretaría abre el listado operativo o busca un paciente existente en `/secretaria/pacientes` | El resultado se limita al alcance de centro autorizado; búsqueda, selección, alta y reserva asistida siguen funcionando y la pantalla no enumera identidades ajenas o sin perfil. |
+| G4 | Secretaría activa abre el listado operativo o consulta un paciente existente en `/secretaria/pacientes` | El resultado contiene todos y sólo los perfiles completados de esta instalación, incluidos los que no tienen turnos ni relaciones; búsqueda, selección, alta y reserva asistida siguen funcionando y no se enumeran Personas sin perfil, perfiles incompletos ni datos de otra instalación. |
 | G5 | Cuenta inactiva/revocada, rol incorrecto, Administrador, Paciente o sesión inválida invoca lista/detalle | Denegación en interfaz y servidor, sin exposición de existencia o datos y sin escrituras. |
 | G6 | Actor autorizado abre un detalle existente | Muestra nombre, apellido, DNI, teléfono, correo actual y estado de acceso; no expone fecha de nacimiento en la proyección inicial. |
 | G7 | Tras la reubicación se renderiza la tarjeta de Agenda o el resumen de reserva | Se mantienen identificación necesaria, datos y acciones del turno. El correo de acceso, sus estados y las acciones de mantenimiento trasladadas quedan en el detalle; no reaparecen en tarjetas el teléfono, el indicador `Acceso verificado` ni el botón de reemplazo ocultados en #472. |
@@ -102,7 +102,7 @@ Son obligaciones para Backend/Interfaz/Integración, no evidencia de que la func
 | Tratamiento | Evidencia encontrada | Decisión contractual |
 | --- | --- | --- |
 | Reutilizar | `Origen.Booking.ProfessionalPatientSelection.list_related/1` filtra relación persistida y perfil `completed`; `find_by_exact_dni/2` devuelve sólo ID interno, nombre, apellido y DNI. | Reutilizar la separación entre población relacionada y búsqueda exacta. No usar la búsqueda por DNI como lista ni como autorización de detalle. |
-| Adaptar | `lib/origen_web/live/secretary_patient_live.ex` conserva búsqueda por DNI, alta, selección y reserva asistida; `Patients.search_persona_by_document/3` está limitado al flujo de Secretaría. | Reutilizar recorridos y componentes, pero bindear el objetivo a un resultado autorizado y revalidarlo en servidor en cada mutación/detalle. Manejar resultado inexistente y rechazos sin filtrar. |
+| Adaptar | `lib/origen_web/live/secretary_patient_live.ex` conserva búsqueda por DNI, alta, selección y reserva asistida; `Patients.search_persona_by_document/3` está limitado al flujo de Secretaría. | Reutilizar recorridos y componentes; el listado/detalle administrativo usa `PatientManagement` y revalida en servidor cada lectura o mutación. Manejar resultado inexistente y rechazos sin filtrar. |
 | Reutilizar | `Patients.link_patient_access_email/3`, `replace_patient_access_email/4` y `Origen.PatientAccess.access_status/1`. | Llevar formularios y estados al detalle sin duplicar validaciones, normalización, invalidación, prueba de posesión ni auditoría. |
 | Adaptar | `professional_agenda_live.ex` y los eventos de mantenimiento existentes. | Retirar del recorrido de tarjeta los bloques administrativos trasladados, conservar identificación/turno/operaciones de reserva y no transplantar el target de evento ni su autorización sin revalidación independiente. |
 | Coordinar | `RoleNavigation`, `router.ex`, `/secretaria/pacientes` y `/profesional/agenda/crear`. | La navbar de Profesional y las rutas nuevas sólo se conectan cuando el destino funcional y sus guards existan; Secretaría conserva su ruta actual. Seguir `URL_CONVENTIONS.md`. |
@@ -141,19 +141,20 @@ Los resultados históricos de #472 se mantienen como baseline documental separad
 ### Gaps abiertos
 
 1. **Presentación:** queda por validar la composición concreta de la página de detalle y su convivencia visual con las tarjetas existentes; la decisión de página dedicada sí está tomada, pero no impone un diseño.
-2. **Implementación/autorización:** falta implementar y probar la proyección de detalle, la lista de Secretaría y la revalidación por paciente. La capacidad del rol no prueba por sí sola la autorización sobre el paciente.
+2. **Interfaz/integración:** #528 implementa y prueba la proyección de detalle, la lista compartida de Secretaría para perfiles completados y la revalidación por sesión, rol y estado. Quedan por validar su composición visual, guards de interfaz y aceptación entre slices; la capacidad del rol no sustituye la autorización server-side.
 3. **Corrección de identidad:** no se verificó un handler ejecutable reutilizable en la base; resolver esa discrepancia es requisito previo para ofrecer escrituras de nombre, apellido, DNI, nacimiento o teléfono.
 4. **Propiedad de navegación:** la entrada de Profesional, guards y ruta nueva deben ser acordados con el slice de navbar; no se habilitan desde este contrato.
 
 ### Registro de aprobación
 
 - Decisiones de preparación: página de detalle dedicada y asociación documental a `health-center-beta-core`.
+- **Aclaración aprobada por el usuario para #528:** una Secretaría activa puede listar y consultar todos los perfiles de paciente completos de esta instalación, incluso sin turnos ni relaciones persistidas, y usar sobre ellos sólo las operaciones de correo que ya existen. Se mantiene el alcance compartido de la instalación: no se agrega un modelo de centros, membresías o pertenencias.
 - **Entrega del contrato:** el usuario instruyó expresamente publicar el contrato terminado, verificarlo por CI, mergearlo en `develop` y cerrar #527 después del merge. Esta autorización no es evidencia de una revisión línea por línea ni de aprobación de las implementaciones posteriores.
 - Backend, Interfaz, Integración y cierre de #471 quedan fuera de esta autorización.
 
 ## 8. Fuera de alcance
 
-- Acceso global, enumeración de Personas no pacientes, pacientes ajenos al alcance o datos clínicos/historia de turnos.
+- Acceso global entre instalaciones, enumeración de Personas no pacientes, perfiles incompletos, pacientes de otra instalación o datos clínicos/historia de turnos. No se crea un modelo separado de centros, membresías o pertenencias.
 - Autoedición del Paciente, familiares/dependientes, cambios de autenticación, magic links nuevos o garantía de entrega de correo.
 - Editor de identidad inventado desde registro; correcciones sólo tras verificar una operación autorizada existente o acordar otro slice.
 - Rediseño integral, cambio de navbar en paralelo, filtros nuevos en URL, DNI/teléfono/correo en rutas, y soluciones de #528/#529/#530 dentro de este contrato.

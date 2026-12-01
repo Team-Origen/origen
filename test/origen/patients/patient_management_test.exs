@@ -15,6 +15,7 @@ defmodule Origen.Patients.PatientManagementTest do
 
     related = insert_patient!("Ana", "Relacionada", "30111222", nil)
     foreign = insert_patient!("Bruno", "Ajeno", "30222333", "bruno@example.test")
+    secretary_patient = insert_patient!("Carla", "SinTurnos", "30555666", nil)
     incomplete = insert_incomplete_patient!("30333444")
 
     insert_relationship!(professional_a.account_id, related)
@@ -27,6 +28,7 @@ defmodule Origen.Patients.PatientManagementTest do
       administrator: administrator,
       related: related,
       foreign: foreign,
+      secretary_patient: secretary_patient,
       incomplete: incomplete
     }
   end
@@ -61,10 +63,40 @@ defmodule Origen.Patients.PatientManagementTest do
       assert state_counts() == before
     end
 
-    test "fails closed for Secretary because no authoritative per-record scope exists", ctx do
+    test "Secretary lists every completed profile in the installation, including one without appointments",
+         ctx do
+      assert {:ok, patients} = PatientManagement.list(ctx.secretary)
+
+      assert Enum.map(patients, & &1.id) |> MapSet.new() ==
+               MapSet.new([ctx.related, ctx.foreign, ctx.secretary_patient])
+
+      assert Enum.all?(patients, fn patient ->
+               Map.keys(patient) |> Enum.sort() ==
+                 [:document_number, :first_name, :id, :last_name]
+             end)
+
+      refute Enum.any?(patients, &(&1.id == ctx.incomplete))
+    end
+
+    test "Secretary list and detail reject invalid, revoked, and wrong-role principals", ctx do
+      Repo.query!(
+        "UPDATE internal_account_sessions SET revoked_at = clock_timestamp() WHERE id = $1",
+        [ctx.secretary.session_id]
+      )
+
       before = state_counts()
 
-      assert {:error, :unauthorized} = PatientManagement.list(ctx.secretary)
+      for principal <- [
+            %{ctx.secretary | session_id: 0},
+            ctx.administrator,
+            ctx.secretary
+          ] do
+        assert {:error, :unauthorized} = PatientManagement.list(principal)
+
+        assert {:error, :unauthorized} =
+                 PatientManagement.detail(principal, ctx.secretary_patient)
+      end
+
       assert state_counts() == before
     end
   end
@@ -118,6 +150,20 @@ defmodule Origen.Patients.PatientManagementTest do
       assert state_counts() == before
     end
 
+    test "Secretary does not disclose incomplete or missing profiles", ctx do
+      persona_without_profile = insert_persona!("Sin", "Perfil", "30444555")
+      before = state_counts()
+
+      assert {:error, :unauthorized} =
+               PatientManagement.detail(ctx.secretary, ctx.incomplete)
+
+      assert {:error, :unauthorized} =
+               PatientManagement.detail(ctx.secretary, persona_without_profile)
+
+      assert {:error, :unauthorized} = PatientManagement.detail(ctx.secretary, 999_999)
+      assert state_counts() == before
+    end
+
     test "revalidates the same session and role on every call", ctx do
       Repo.query!(
         "UPDATE internal_account_sessions SET revoked_at = clock_timestamp() WHERE id = $1",
@@ -160,6 +206,39 @@ defmodule Origen.Patients.PatientManagementTest do
   end
 
   describe "link_access_email/4" do
+    test "Secretary can link access email for a completed profile without appointments", ctx do
+      assert {:ok, %{patient_profile: updated, outcome: :linked}} =
+               PatientManagement.link_access_email(
+                 ctx.secretary,
+                 ctx.secretary_patient,
+                 "carla.noappointments@example.test"
+               )
+
+      assert updated.email == "carla.noappointments@example.test"
+
+      assert {:ok, detail} =
+               PatientManagement.detail(ctx.secretary, ctx.secretary_patient)
+
+      assert detail.email == "carla.noappointments@example.test"
+      assert detail.access_status == :pending_verification
+    end
+
+    test "Secretary rejects invalid email without changing the target", ctx do
+      before = state_counts()
+      profile = Repo.get!(PatientProfile, ctx.secretary_patient)
+
+      assert {:error, :invalid_email} =
+               PatientManagement.link_access_email(
+                 ctx.secretary,
+                 ctx.secretary_patient,
+                 "correo-invalido"
+               )
+
+      assert Repo.get!(PatientProfile, ctx.secretary_patient) == profile
+      assert state_counts() == before
+      assert_no_email_sent()
+    end
+
     test "links access only for an in-scope professional and preserves the identity projection",
          ctx do
       assert {:ok, %{patient_profile: updated, outcome: :linked}} =
@@ -193,7 +272,7 @@ defmodule Origen.Patients.PatientManagementTest do
       refute_email_sent()
     end
 
-    test "rejects Secretary, administrator, and a revoked professional before any write", ctx do
+    test "rejects administrator and a revoked professional before any write", ctx do
       revoked = ctx.professional_b
 
       Repo.query!(
@@ -205,7 +284,7 @@ defmodule Origen.Patients.PatientManagementTest do
 
       before = state_counts()
 
-      for principal <- [ctx.secretary, ctx.administrator, revoked] do
+      for principal <- [ctx.administrator, revoked] do
         assert {:error, :unauthorized} =
                  PatientManagement.link_access_email(principal, ctx.related, "nope@example.test")
       end
@@ -281,19 +360,25 @@ defmodule Origen.Patients.PatientManagementTest do
       assert Repo.get!(PatientProfile, ctx.related).email == "old@example.test"
     end
 
-    test "Secretary management remains fail closed", ctx do
-      before = state_counts()
+    test "Secretary can replace access email for a completed profile without appointments", ctx do
+      {:ok, _} =
+        PatientManagement.link_access_email(
+          ctx.secretary,
+          ctx.secretary_patient,
+          "old.carla@example.test"
+        )
 
-      assert {:error, :unauthorized} =
+      assert {:ok, %{patient_profile: updated, outcome: :replaced}} =
                PatientManagement.replace_access_email(
                  ctx.secretary,
-                 ctx.related,
-                 "secretary@example.test",
-                 "Motivo"
+                 ctx.secretary_patient,
+                 "new.carla@example.test",
+                 "Paciente solicita actualización"
                )
 
-      assert state_counts() == before
-      refute_email_sent()
+      assert updated.email == "new.carla@example.test"
+      assert updated.sessions_invalidated_at != nil
+      assert Repo.get!(PatientProfile, ctx.secretary_patient).email == "new.carla@example.test"
     end
   end
 
