@@ -172,6 +172,12 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
     {:ok, secretary_view, _} = live(internal_conn(context.secretary), "/secretaria/agenda")
     open_detail(secretary_view, id)
     pay(secretary_view, id, "transfer")
+
+    {:ok, secretary_history, _} =
+      live(internal_conn(context.secretary), "/secretaria/agenda/historial")
+
+    open_detail_from_history(secretary_history, id)
+    assert has_element?(secretary_history, "#turn-detail", "Detalle del turno")
     assert {:ok, %{payment_status: "paid"}} = Booking.get_payment(context.secretary, id)
     admin = Fixtures.admin_principal(context.fixture)
 
@@ -267,6 +273,10 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
   defp open_detail(view, id) do
     view |> element("#view-turn-#{id}") |> render_click()
+  end
+
+  defp open_detail_from_history(view, id) do
+    view |> element("#history-view-turn-#{id}") |> render_click()
   end
 
   defp set_price(view, id, price) do

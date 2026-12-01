@@ -24,12 +24,14 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
   test "requires an active secretary session and rejects other internal roles", %{
     fixture: fixture
   } do
-    assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), @path)
+    for path <- [@path, "/secretaria/agenda/historial"] do
+      assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), path)
 
-    for role <- [:professional, :administrator] do
-      principal = principal_for(fixture, role)
-      conn = internal_conn(principal.token)
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, @path)
+      for role <- [:professional, :administrator] do
+        principal = principal_for(fixture, role)
+        conn = internal_conn(principal.token)
+        assert {:error, {:redirect, %{to: "/"}}} = live(conn, path)
+      end
     end
 
     secretary = Fixtures.secretary_principal(fixture)
@@ -58,7 +60,8 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       )
     end
 
-    {:ok, view, html} = live(conn, @path)
+    {:ok, view, agenda_html} = live(conn, @path)
+    {:ok, _history_view, history_html} = live(conn, "/secretaria/agenda/historial")
 
     for label <- [
           "Pendiente de aprobación",
@@ -68,11 +71,12 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
           "Asistió",
           "No asistió"
         ] do
-      assert html =~ label
+      assert history_html =~ label
     end
 
-    refute html =~ "Aceptar solicitud"
-    refute html =~ "Rechazar solicitud"
+    refute agenda_html =~ "Historial operativo del centro"
+    refute agenda_html =~ "Aceptar solicitud"
+    refute agenda_html =~ "Rechazar solicitud"
     assert has_element?(view, "#role-navigation[data-role='secretary']")
 
     assert has_element?(
@@ -87,8 +91,8 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     assert has_element?(view, "#navigation-secretary-name", "Secretaría")
     assert has_element?(view, "#navigation-secretary-email")
     assert has_element?(view, "#navigation-account-menu form[action='/logout'][method='post']")
-    assert html =~ "Paciente no identificado"
-    refute html =~ "Paciente ##{fixture.patient_id}"
+    assert history_html =~ "Paciente no identificado"
+    refute history_html =~ "Paciente ##{fixture.patient_id}"
   end
 
   test "shows real patient and corresponding professional names without visible appointment IDs",
@@ -139,16 +143,17 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
         )
 
       {:ok, view, _} = live(conn, @path)
+      {:ok, history_view, _} = live(conn, "/secretaria/agenda/historial")
 
-      for selector <- [
-            "#secretary-appointment-#{appointment.id}",
-            "#secretary-history-appointment-#{appointment.id}-wrapper"
+      for {target, selector} <- [
+            {view, "#secretary-appointment-#{appointment.id}"},
+            {history_view, "#secretary-history-appointment-#{appointment.id}-wrapper"}
           ] do
-        assert has_element?(view, selector, "Juan Pérez")
-        assert has_element?(view, selector, "Profesional: #{name} Gómez")
-        assert has_element?(view, selector, "Lifecycle consultation")
-        refute element(view, selector) |> render() =~ "Paciente ##{fixture.patient_id}"
-        refute element(view, selector) |> render() =~ "Turno ##{appointment.id}"
+        assert has_element?(target, selector, "Juan Pérez")
+        assert has_element?(target, selector, "Profesional: #{name} Gómez")
+        assert has_element?(target, selector, "Lifecycle consultation")
+        refute element(target, selector) |> render() =~ "Paciente ##{fixture.patient_id}"
+        refute element(target, selector) |> render() =~ "Turno ##{appointment.id}"
       end
 
       view |> element("#view-turn-#{appointment.id}") |> render_click()
@@ -157,6 +162,10 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       assert has_element?(view, "#turn-detail", "Lifecycle consultation")
       refute element(view, "#turn-detail") |> render() =~ "Paciente ##{fixture.patient_id}"
       refute element(view, "#turn-detail") |> render() =~ "Turno ##{appointment.id}"
+
+      history_view |> element("#history-view-turn-#{appointment.id}") |> render_click()
+      assert has_element?(history_view, "#turn-detail", "Juan Pérez")
+      assert has_element?(history_view, "#turn-detail", "Profesional: #{name} Gómez")
     end
   end
 
@@ -216,10 +225,11 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       )
 
     {:ok, view, _html} = live(conn, @path)
+    {:ok, history_view, _history_html} = live(conn, "/secretaria/agenda/historial")
     {:ok, before} = Booking.list_appointment_history(principal)
 
     assert has_element?(
-             view,
+             history_view,
              "#secretary-history-appointment-#{requested.id}-wrapper",
              "Paciente no identificado"
            )
@@ -338,10 +348,10 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       )
 
     {:ok, view, html} = live(conn, @path)
-    assert html =~ "Historial operativo del centro"
-    assert has_element?(view, "#secretary-history-appointment-#{foreign.id}", "Confirmado")
+    refute html =~ "Historial operativo del centro"
+    assert has_element?(view, "#secretary-appointment-#{foreign.id}", "Confirmado")
 
-    refute element(view, "#secretary-history-appointment-#{foreign.id}") |> render() =~
+    refute element(view, "#secretary-appointment-#{foreign.id}") |> render() =~
              "Turno ##{foreign.id}"
 
     html =

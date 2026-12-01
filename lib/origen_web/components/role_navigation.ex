@@ -198,6 +198,7 @@ defmodule OrigenWeb.RoleNavigation do
   defp items(:secretary) do
     [
       {"agenda", "Agenda", ~p"/secretaria/agenda"},
+      {"history", "Historial", ~p"/secretaria/agenda/historial"},
       {"patients", "Pacientes", ~p"/secretaria/pacientes"},
       {"summary", "Resumen económico", ~p"/secretaria/resumen-economico"}
     ]

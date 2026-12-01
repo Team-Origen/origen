@@ -64,7 +64,8 @@ Aceptar solicitudes, cancelar, marcar asistencia y registrar o corregir pagos no
 | URL actual | Destino | Tratamiento |
 | --- | --- | --- |
 | `/secretaria/pacientes` | `/secretaria/pacientes` | Conservar búsqueda, registro y operaciones asistidas existentes. |
-| Sin ruta actual | `/secretaria/agenda` | Ubicación prevista para operar agendas según la beta. Selección de Profesional y recorrido pendientes del diseño de esa pantalla. |
+| `/secretaria/agenda` | `/secretaria/agenda` | Conservar la agenda diaria del centro y el selector de fecha en el estado de la pantalla. |
+| Bloque dentro de `/secretaria/agenda` | `/secretaria/agenda/historial` | #536: pantalla accesible desde «Historial», limitada a Secretaría. Conserva el alcance del centro y no agrega filtros. |
 | Sin ruta actual | `/secretaria/resumen-economico` | Ubicación prevista para #288: un Profesional por vez. |
 
 No se exige `/secretaria/agenda/crear`: antes de agregarla debe acordarse su relación con la reserva asistida existente en Pacientes. No duplicar el flujo. No se define acceso de Secretaría a ajustes profesionales.
