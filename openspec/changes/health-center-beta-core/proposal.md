@@ -108,6 +108,10 @@ All items below belong to Sprint 3 (milestone 5). Integration is gated by every 
 - [#378 — Appointment lifecycle frontend](https://github.com/Team-Origen/origen/issues/378): Change `health-center-beta-core`; Path `openspec/changes/health-center-beta-core/`; Scope Sprint 4 / parent #285 / implementation slice 10 of 17 / frontend.
 - [#379 — Appointment lifecycle integration and verification](https://github.com/Team-Origen/origen/issues/379): Change `health-center-beta-core`; Path `openspec/changes/health-center-beta-core/`; Scope Sprint 4 / parent #285 / implementation slice 10 of 17 / integration and verification.
 
+### Sprint 5 stabilization and documentation
+
+- Parent [#471](https://github.com/Team-Origen/origen/issues/471): [Contract #527](https://github.com/Team-Origen/origen/issues/527), implementation slice 1 of 4 / contract. [Patient-management contract](../../../docs/sprints/contracts/527-gestion-de-pacientes.md): documentation only; dedicated detail page and association to this change agreed. Contract delivery and closure of #527 were explicitly authorized subject to green CI and merge into `develop`. No implementation, integration, or parent-closure claim.
+
 ## Success criteria
 
 - [ ] All approved beta core rules from Wayfinder #266 and historical resolutions #267–#273 are represented normatively.
