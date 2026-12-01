@@ -1,16 +1,17 @@
 defmodule Origen.Patients.PatientManagement do
   @moduledoc """
-  Scoped patient-management operations for the Professional role.
+  Scoped patient-management operations for Professional and Secretary.
 
-  This context deliberately does not expose the existing broad Secretary patient
-  queries: no authoritative per-record Secretary scope is available yet. The
-  Professional population is the persisted Professional-Paciente relationship
-  over completed patient profiles. Exact DNI selection remains a separate
-  reservation-only operation.
+  Professional management is limited to the persisted Professional-Paciente
+  relationship over completed patient profiles. Secretary management uses the
+  shared installation scope and includes every completed profile, including
+  profiles without appointments or relationships. Exact DNI selection remains
+  a separate reservation-only operation.
 
   Every operation revalidates the supplied session and role in the transaction
-  that performs the read or write. Writes also lock the matched profile and
-  relationship before delegating to the existing patient access operations.
+  that performs the read or write. Writes lock the matched profile (and the
+  existing Professional relationship target) before delegating to the existing
+  patient access operations.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -43,48 +44,74 @@ defmodule Origen.Patients.PatientManagement do
           required(:access_status) => :unlinked | :pending_verification | :verified
         }
 
-  @doc "Lists only completed profiles related to the revalidated Professional."
+  @doc "Lists completed profiles within the revalidated role scope."
   @spec list(principal()) :: {:ok, [list_projection()]} | {:error, :unauthorized}
   def list(principal) do
-    with {:ok, session} <- principal_ids(principal) do
-      Repo.transact(fn -> ProfessionalPatientSelection.list_related(session) end)
-    end
+    Repo.transact(fn ->
+      with {:ok, %{role: role}} <- resolve_staff(principal) do
+        case role do
+          :professional -> ProfessionalPatientSelection.list_related(principal)
+          :secretary -> list_secretary_profiles()
+        end
+      end
+    end)
   end
 
-  @doc "Returns the authorized non-entity detail projection for a Professional patient key."
+  @doc "Returns the authorized non-entity detail projection for a patient key."
   @spec detail(principal(), integer()) :: {:ok, detail_projection()} | {:error, :unauthorized}
   def detail(principal, patient_profile_id) when is_id(patient_profile_id) do
     Repo.transact(fn ->
-      with {:ok, professional_id} <- resolve_professional(principal) do
-        authorized_detail(professional_id, patient_profile_id)
+      with {:ok, %{account_id: account_id, role: role}} <- resolve_staff(principal) do
+        case role do
+          :professional -> authorized_detail(account_id, patient_profile_id)
+          :secretary -> secretary_detail(patient_profile_id)
+        end
       end
     end)
   end
 
   def detail(_principal, _patient_profile_id), do: {:error, :unauthorized}
 
-  @doc "Links a patient access email after session and relationship authorization."
+  @doc "Links a patient access email after validating the session and the role's patient scope."
   @spec link_access_email(principal(), integer(), String.t(), keyword()) ::
           {:ok, map()} | {:error, term()}
   def link_access_email(principal, patient_profile_id, email, opts \\ []) do
-    scoped_write(principal, patient_profile_id, fn profile, professional_id ->
-      Origen.Patients.link_patient_access_email(profile, email, professional_id, opts)
+    scoped_write(principal, patient_profile_id, fn profile, actor_account_id ->
+      Origen.Patients.link_patient_access_email(profile, email, actor_account_id, opts)
     end)
   end
 
-  @doc "Replaces a patient access email after session and relationship authorization."
+  @doc "Replaces a patient access email after validating the session and the role's patient scope."
   @spec replace_access_email(principal(), integer(), String.t(), String.t(), keyword()) ::
           {:ok, map()} | {:error, term()}
   def replace_access_email(principal, patient_profile_id, email, reason, opts \\ []) do
-    scoped_write(principal, patient_profile_id, fn profile, professional_id ->
+    scoped_write(principal, patient_profile_id, fn profile, actor_account_id ->
       Origen.Patients.replace_patient_access_email(
         profile,
         email,
-        professional_id,
+        actor_account_id,
         reason,
         opts
       )
     end)
+  end
+
+  defp list_secretary_profiles do
+    query =
+      from(profile in PatientProfile,
+        join: persona in Persona,
+        on: persona.id == profile.persona_id,
+        where: profile.state == "completed",
+        order_by: [asc: persona.last_name, asc: persona.first_name, asc: profile.id],
+        select: %{
+          id: profile.id,
+          first_name: persona.first_name,
+          last_name: persona.last_name,
+          document_number: persona.document_number
+        }
+      )
+
+    {:ok, Repo.all(query)}
   end
 
   defp authorized_detail(professional_id, patient_profile_id) do
@@ -107,6 +134,30 @@ defmodule Origen.Patients.PatientManagement do
         }
       )
 
+    detail_from_query(query)
+  end
+
+  defp secretary_detail(patient_profile_id) do
+    query =
+      from(profile in PatientProfile,
+        join: persona in Persona,
+        on: persona.id == profile.persona_id,
+        where: profile.id == ^patient_profile_id,
+        where: profile.state == "completed",
+        select: %{
+          id: profile.id,
+          first_name: persona.first_name,
+          last_name: persona.last_name,
+          document_number: persona.document_number,
+          phone: profile.phone,
+          email: profile.email
+        }
+      )
+
+    detail_from_query(query)
+  end
+
+  defp detail_from_query(query) do
     case Repo.one(query) do
       nil ->
         {:error, :unauthorized}
@@ -119,16 +170,16 @@ defmodule Origen.Patients.PatientManagement do
 
   defp scoped_write(principal, patient_profile_id, operation) when is_id(patient_profile_id) do
     Repo.transact(fn ->
-      with {:ok, professional_id} <- resolve_professional(principal),
-           {:ok, profile} <- lock_authorized_profile(professional_id, patient_profile_id) do
-        operation.(profile, professional_id)
+      with {:ok, %{account_id: account_id, role: role}} <- resolve_staff(principal),
+           {:ok, profile} <- lock_authorized_profile(role, account_id, patient_profile_id) do
+        operation.(profile, account_id)
       end
     end)
   end
 
   defp scoped_write(_principal, _patient_profile_id, _operation), do: {:error, :unauthorized}
 
-  defp lock_authorized_profile(professional_id, patient_profile_id) do
+  defp lock_authorized_profile(:professional, professional_id, patient_profile_id) do
     query =
       from(r in ProfessionalPatientRelationship,
         join: profile in PatientProfile,
@@ -146,10 +197,27 @@ defmodule Origen.Patients.PatientManagement do
     end
   end
 
-  defp resolve_professional(principal) do
+  defp lock_authorized_profile(:secretary, _secretary_id, patient_profile_id) do
+    query =
+      from(profile in PatientProfile,
+        where: profile.id == ^patient_profile_id,
+        where: profile.state == "completed",
+        lock: "FOR UPDATE",
+        select: profile
+      )
+
+    case Repo.one(query) do
+      %PatientProfile{} = profile -> {:ok, profile}
+      nil -> {:error, :unauthorized}
+    end
+  end
+
+  defp resolve_staff(principal) do
     with {:ok, %{session_id: session_id, account_id: account_id}} <- principal_ids(principal),
-         {:ok, %{role: :professional}} <- Sessions.revalidate_principal(session_id, account_id) do
-      {:ok, account_id}
+         {:ok, %{account_id: ^account_id, role: role}} <-
+           Sessions.revalidate_principal(session_id, account_id),
+         true <- role in [:professional, :secretary] do
+      {:ok, %{account_id: account_id, role: role}}
     else
       _ -> {:error, :unauthorized}
     end
