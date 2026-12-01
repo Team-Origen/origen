@@ -1,3 +1,7 @@
+defmodule OrigenWeb.SecretaryPatientRegistrationAccessTest.ErrorMailer do
+  def deliver(_email), do: {:error, :smtp_unavailable}
+end
+
 defmodule OrigenWeb.SecretaryPatientRegistrationAccessTest do
   @moduledoc """
   Issue #562: Secretary registration with an optional personal access email
@@ -135,6 +139,116 @@ defmodule OrigenWeb.SecretaryPatientRegistrationAccessTest do
     assert registered_profile().email == nil
     assert Repo.get!(PatientProfile, other.id).email == "lucia.gomez@example.test"
     refute_email_sent()
+  end
+
+  describe "access outcome alerts" do
+    @access_email "lucia.gomez@example.test"
+
+    test "a provider failure keeps the registration and explains the link can be requested again" do
+      previous = Application.fetch_env(:origen, :secretary_registration_mailer)
+
+      Application.put_env(
+        :origen,
+        :secretary_registration_mailer,
+        OrigenWeb.SecretaryPatientRegistrationAccessTest.ErrorMailer
+      )
+
+      on_exit(fn -> restore_env(:secretary_registration_mailer, previous) end)
+
+      view = open_registration()
+      html = submit_registration(view, Map.put(@registration, "access_email", @access_email))
+
+      assert html =~ "Persona registrada correctamente."
+
+      assert has_element?(
+               view,
+               "#registration-access-outcome",
+               "El correo de acceso #{@access_email} quedó vinculado, pero no se pudo enviar el enlace."
+             )
+
+      assert registered_profile().email == @access_email
+    end
+
+    test "a link that could not be issued says nothing was sent" do
+      reject_audit_event!("magic_link_issued")
+
+      view = open_registration()
+      html = submit_registration(view, Map.put(@registration, "access_email", @access_email))
+
+      assert html =~ "Persona registrada correctamente."
+
+      assert has_element?(
+               view,
+               "#registration-access-outcome",
+               "El correo de acceso #{@access_email} quedó vinculado, pero no se pudo generar el enlace, así que no se envió nada."
+             )
+
+      assert Repo.aggregate(MagicLink, :count) == 0
+      refute_email_sent()
+    end
+
+    test "an email that could not be linked keeps the registration and offers a retry" do
+      reject_audit_event!("patient_access_email_linked")
+
+      view = open_registration()
+      html = submit_registration(view, Map.put(@registration, "access_email", @access_email))
+
+      assert html =~ "Persona registrada correctamente."
+
+      assert has_element?(
+               view,
+               "#registration-access-outcome",
+               "No se pudo vincular el correo de acceso ni enviar el enlace."
+             )
+
+      assert registered_profile().email == nil
+      refute_email_sent()
+    end
+  end
+
+  test "a late duplicate register event after a successful registration leaves the view as it is" do
+    view = open_registration()
+
+    submit_registration(view, Map.put(@registration, "access_email", "lucia.gomez@example.test"))
+
+    assert has_element?(view, "#patient-summary")
+    assert has_element?(view, "#registration-access-outcome")
+    before = render(view)
+
+    html =
+      render_submit(view, "register", %{
+        "registration" =>
+          @registration
+          |> Map.merge(@document)
+          |> Map.put("access_email", "lucia.gomez@example.test")
+      })
+
+    refute html =~ "Buscá el documento antes de registrar la persona."
+    assert has_element?(view, "#patient-summary")
+    assert has_element?(view, "#registration-access-outcome", "lucia.gomez@example.test")
+    assert render(view) == before
+    assert Repo.aggregate(Persona, :count) == 1
+  end
+
+  defp restore_env(key, {:ok, value}), do: Application.put_env(:origen, key, value)
+  defp restore_env(key, :error), do: Application.delete_env(:origen, key)
+
+  defp reject_audit_event!(event) do
+    Repo.query!("""
+    CREATE OR REPLACE FUNCTION pg_temp.reject_secretary_access_audit() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.event = '#{event}' THEN
+        RAISE EXCEPTION 'audit unavailable' USING ERRCODE = '55000';
+      END IF;
+      RETURN NEW;
+    END $$
+    """)
+
+    Repo.query!("""
+    CREATE TRIGGER reject_secretary_access_audit BEFORE INSERT ON audit_events
+    FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_secretary_access_audit()
+    """)
   end
 
   defp insert_patient_with_access_email!(email) do

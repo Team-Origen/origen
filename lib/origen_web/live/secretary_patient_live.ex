@@ -181,13 +181,19 @@ defmodule OrigenWeb.SecretaryPatientLive do
 
   @impl true
   def handle_event("register", %{"registration" => params}, socket) do
-    if registration_matches_search?(socket, params) do
-      register_patient(socket, params)
-    else
-      {:noreply,
-       socket
-       |> clear_registration()
-       |> put_flash(:error, "Buscá el documento antes de registrar la persona.")}
+    cond do
+      registration_matches_search?(socket, params) ->
+        register_patient(socket, params)
+
+      already_registered?(socket, params) ->
+        # A late duplicate submit must not wipe the registration result.
+        {:noreply, socket}
+
+      true ->
+        {:noreply,
+         socket
+         |> clear_registration()
+         |> put_flash(:error, "Buscá el documento antes de registrar la persona.")}
     end
   end
 
@@ -515,6 +521,15 @@ defmodule OrigenWeb.SecretaryPatientLive do
         {params["document_type"], Persona.normalize_number(params["document_number"])}
   end
 
+  # A registration outcome is assigned only by a successful register and is
+  # reset by every new search, so it marks this document as already registered.
+  defp already_registered?(socket, params) do
+    socket.assigns.registration_outcome != nil and
+      is_map(socket.assigns.search_result) and
+      socket.assigns.registration_identity ==
+        {params["document_type"], Persona.normalize_number(params["document_number"])}
+  end
+
   defp clear_registration(socket) do
     socket
     |> assign(:search_result, nil)
@@ -548,7 +563,8 @@ defmodule OrigenWeb.SecretaryPatientLive do
     if changeset.valid? do
       case Patients.register_absent_patient_with_access(
              params,
-             socket.assigns.current_internal_session.account_id
+             socket.assigns.current_internal_session.account_id,
+             mailer: registration_mailer()
            ) do
         {:ok,
          %{
@@ -802,6 +818,10 @@ defmodule OrigenWeb.SecretaryPatientLive do
   defp outcome_feedback(:created), do: "Persona registrada correctamente."
 
   defp outcome_feedback(:reused), do: "La persona ya estaba registrada y fue reutilizada."
+
+  # Test-only seam: lets LiveView tests inject a failing provider.
+  defp registration_mailer,
+    do: Application.get_env(:origen, :secretary_registration_mailer, Origen.Mailer)
 
   # Registration and access delivery are reported separately (Issue #562):
   # provider acceptance is not proof of receipt, and a failed or skipped send
