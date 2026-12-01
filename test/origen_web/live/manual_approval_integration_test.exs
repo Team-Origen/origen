@@ -791,12 +791,12 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
   end
 
   describe "sondas de regresión adversarias (DOM IDs únicos, sesión forjada y multi-intervalo)" do
-    test "mismo paciente con múltiples turnos en el día mantiene IDs DOM únicos y formulario único en tarjeta primaria",
+    test "mismo paciente con múltiples turnos mantiene tarjetas únicas y el formulario solo en su detalle",
          ctx do
       date = ctx.future_date
       date_iso = Date.to_iso8601(date)
 
-      {:ok, _r1} =
+      {:ok, r1} =
         AssistedBooking.reserve(ctx.secretary.id, ctx.patient_1.id, %{
           professional_id: ctx.prof_owner.id,
           consultation_type_id: ctx.prof_owner.type_id,
@@ -816,19 +816,24 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
           ~p"/profesional/agenda?date=#{date_iso}"
         )
 
-      assert has_element?(view, "#patient-access-status-#{ctx.patient_1.id}")
-      assert has_element?(view, "#patient-access-status-#{ctx.patient_1.id}-#{r2.appointment_id}")
-      refute has_element?(view, "#btn-open-replace-access-#{ctx.patient_1.id}")
-
-      refute has_element?(
-               view,
-               "#btn-open-replace-access-#{ctx.patient_1.id}-#{r2.appointment_id}"
-             )
+      for reservation <- [r1, r2] do
+        card = "#appointment-#{reservation.appointment_id}"
+        assert has_element?(view, card)
+        refute has_element?(view, "#{card} [id^='patient-access-']")
+        refute has_element?(view, "#{card} [id^='btn-open-replace-access']")
+      end
 
       render_click(view, "open_replace_access", %{"patient-id" => to_string(ctx.patient_1.id)})
+      refute has_element?(view, "[id^='patient-access-form-']")
 
-      assert has_element?(view, "#patient-access-form-#{ctx.patient_1.id}")
-      refute has_element?(view, "#patient-access-form-#{ctx.patient_1.id}-#{r2.appointment_id}")
+      {:ok, detail, _html} =
+        live(
+          internal_conn(ctx.conn, ctx.prof_owner.token),
+          ~p"/profesional/pacientes/#{ctx.patient_1.id}"
+        )
+
+      detail |> element("#btn-open-replace-access") |> render_click()
+      assert has_element?(detail, "#patient-detail #replace-access-form")
     end
 
     test "principales forjados, entradas malformadas y anti-IDOR fallan cerrado sin mutar datos, y acepta struct InternalSession válido",

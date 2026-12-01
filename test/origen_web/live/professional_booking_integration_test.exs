@@ -88,6 +88,12 @@ defmodule OrigenWeb.ProfessionalBookingIntegrationTest do
 
     view |> element("#patient-#{ctx.searched}") |> render_click()
     advance_to_confirmation(view, ctx.a.type, ctx.date)
+    html = render(view)
+    assert html =~ "Bruno Integración"
+    assert html =~ "30222333"
+    assert html =~ "Confirmar turno"
+    refute html =~ "30222333@example.test"
+    refute html =~ "+5491100000000"
     view |> element("#cancel-patient-selection") |> render_click()
     assert_redirect(view, "/profesional/agenda")
     assert observable_state(ctx) == before
