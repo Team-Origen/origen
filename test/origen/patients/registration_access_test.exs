@@ -166,6 +166,73 @@ defmodule Origen.Patients.RegistrationAccessTest do
     refute_email_sent()
   end
 
+  test "an unauthorized actor with a malformed access email is rejected as unauthorized" do
+    admin_id = insert_internal_account!("administrator", "active")
+    attrs = Map.put(@base_attrs, "access_email", "not-an-email")
+
+    assert {:error, :unauthorized} =
+             Patients.register_absent_patient_with_access(attrs, admin_id)
+
+    assert Repo.aggregate(Persona, :count) == 0
+  end
+
+  describe "mail leaves only after the audited link is committed" do
+    test "an access-link audit failure keeps the registration and sends nothing", %{
+      secretary_id: secretary_id
+    } do
+      reject_audit_event!("patient_access_email_linked")
+      attrs = Map.put(@base_attrs, "access_email", "mateo.fernandez@example.test")
+
+      assert {:ok, %{outcome: :created, profile: profile, access: {:not_linked, _reason}}} =
+               Patients.register_absent_patient_with_access(attrs, secretary_id)
+
+      assert Repo.get!(PatientProfile, profile.id).email == nil
+      assert Repo.aggregate(MagicLink, :count) == 0
+      refute_email_sent()
+    end
+
+    test "an access-replacement audit failure sends nothing", %{secretary_id: secretary_id} do
+      {:ok, %{profile: profile}} =
+        Patients.register_absent_patient_with_access(
+          Map.put(@base_attrs, "access_email", "mateo.fernandez@example.test"),
+          secretary_id
+        )
+
+      assert_email_sent()
+      reject_audit_event!("patient_access_email_replaced")
+
+      assert {:error, _reason} =
+               Patients.replace_patient_access_email(
+                 profile.id,
+                 "mateo.nuevo@example.test",
+                 secretary_id,
+                 "Cambio solicitado por el paciente"
+               )
+
+      assert Repo.get!(PatientProfile, profile.id).email == "mateo.fernandez@example.test"
+      assert links_for("mateo.nuevo@example.test") == []
+      refute_email_sent()
+    end
+
+    test "a link-issuance audit failure on self-request sends nothing", %{
+      secretary_id: secretary_id
+    } do
+      {:ok, _} =
+        Patients.register_absent_patient_with_access(
+          Map.put(@base_attrs, "access_email", "mateo.fernandez@example.test"),
+          secretary_id
+        )
+
+      assert_email_sent()
+      reject_audit_event!("magic_link_issued")
+
+      assert {:ok, :delivered} =
+               Origen.PatientAccess.request_magic_link("mateo.fernandez@example.test")
+
+      refute_email_sent()
+    end
+  end
+
   test "link_patient_access_email keeps its previous result and adds the delivery status", %{
     secretary_id: secretary_id
   } do
@@ -193,5 +260,23 @@ defmodule Origen.Patients.RegistrationAccessTest do
       )
 
     account_id
+  end
+
+  defp reject_audit_event!(event) do
+    Repo.query!("""
+    CREATE OR REPLACE FUNCTION pg_temp.reject_registration_access_audit() RETURNS trigger
+    LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.event = '#{event}' THEN
+        RAISE EXCEPTION 'audit unavailable' USING ERRCODE = '55000';
+      END IF;
+      RETURN NEW;
+    END $$
+    """)
+
+    Repo.query!("""
+    CREATE TRIGGER reject_registration_access_audit BEFORE INSERT ON audit_events
+    FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_registration_access_audit()
+    """)
   end
 end

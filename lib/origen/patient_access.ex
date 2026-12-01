@@ -52,10 +52,10 @@ defmodule Origen.PatientAccess do
   @spec request_magic_link_details(String.t(), keyword()) ::
           {:ok, %{transient_url: String.t() | nil, delivery: :accepted | :failed | :not_issued}}
   def request_magic_link_details(email, opts \\ []) do
-    case issue_link(email, Keyword.put(opts, :transient_url, true), :email) do
-      {:ok, %{url: url, delivery: delivery}} -> {:ok, %{transient_url: url, delivery: delivery}}
-      _ -> {:ok, %{transient_url: nil, delivery: :not_issued}}
-    end
+    {:ok, %{url: url, delivery: delivery}} =
+      issue_link(email, Keyword.put(opts, :transient_url, true), :email)
+
+    {:ok, %{transient_url: url, delivery: delivery}}
   rescue
     _ -> {:ok, %{transient_url: nil, delivery: :not_issued}}
   end
@@ -127,10 +127,8 @@ defmodule Origen.PatientAccess do
   end
 
   defp issue_magic_link(email, opts, delivery) do
-    case issue_link(email, opts, delivery) do
-      {:ok, %{url: url}} -> {:ok, url}
-      _ -> {:ok, nil}
-    end
+    {:ok, %{url: url}} = issue_link(email, opts, delivery)
+    {:ok, url}
   end
 
   defp issue_link(email, opts, delivery) when is_binary(email) do
@@ -170,38 +168,6 @@ defmodule Origen.PatientAccess do
             _ -> opts
           end
 
-        delivery_status =
-          if delivery == :email do
-            email_msg = Email.magic_link(clean_email, raw_token, email_opts)
-            mailer = Keyword.get(opts, :mailer, Origen.Mailer)
-
-            # Delivery failure never gates issuance: the link stays valid and the
-            # academic modality does not depend on provider availability.
-            outcome =
-              try do
-                mailer.deliver(email_msg)
-              rescue
-                exception -> {:error, exception}
-              catch
-                :exit, reason -> {:exit, reason}
-              end
-
-            case outcome do
-              {:error, _reason} ->
-                Logger.warning("patient magic link email delivery failed: returned_error")
-                :failed
-
-              {:exit, _reason} ->
-                Logger.warning("patient magic link email delivery failed: process_exit")
-                :failed
-
-              _ ->
-                :accepted
-            end
-          else
-            :skipped
-          end
-
         # 4. Append audit event (reference only, never token or full URL)
         with {:ok, event} <- Events.magic_link_issued({:anonymous, nil}, clean_email),
              {:ok, _} <- Writer.append(event, {:allow, :sys_01}) do
@@ -225,11 +191,21 @@ defmodule Origen.PatientAccess do
               nil
           end
 
-        %{url: transient_url, delivery: delivery_status}
+        %{url: transient_url, raw_token: raw_token, email_opts: email_opts}
       end)
       |> case do
-        {:ok, result} -> {:ok, result}
-        {:error, _} -> {:ok, %{url: nil, delivery: :not_issued}}
+        # The email leaves only after the link and its audit event committed, so
+        # a rolled-back issuance never reaches the patient's inbox.
+        {:ok, %{url: url, raw_token: raw_token, email_opts: email_opts}} ->
+          delivery_status =
+            if delivery == :email,
+              do: deliver_link(clean_email, raw_token, email_opts, opts),
+              else: :skipped
+
+          {:ok, %{url: url, delivery: delivery_status}}
+
+        {:error, _} ->
+          {:ok, %{url: nil, delivery: :not_issued}}
       end
     else
       {:ok, %{url: nil, delivery: :not_issued}}
@@ -237,6 +213,36 @@ defmodule Origen.PatientAccess do
   end
 
   defp issue_link(_invalid, _opts, _delivery), do: {:ok, %{url: nil, delivery: :not_issued}}
+
+  # Delivery failure never gates issuance: the link stays valid and the
+  # academic modality does not depend on provider availability.
+  defp deliver_link(clean_email, raw_token, email_opts, opts) do
+    mailer = Keyword.get(opts, :mailer, Origen.Mailer)
+
+    outcome =
+      try do
+        clean_email
+        |> Email.magic_link(raw_token, email_opts)
+        |> mailer.deliver()
+      rescue
+        exception -> {:error, exception}
+      catch
+        :exit, reason -> {:exit, reason}
+      end
+
+    case outcome do
+      {:error, _reason} ->
+        Logger.warning("patient magic link email delivery failed: returned_error")
+        :failed
+
+      {:exit, _reason} ->
+        Logger.warning("patient magic link email delivery failed: process_exit")
+        :failed
+
+      _ ->
+        :accepted
+    end
+  end
 
   defp linked_patient_email?(email) do
     Repo.exists?(from p in PatientProfile, where: p.email == ^email)

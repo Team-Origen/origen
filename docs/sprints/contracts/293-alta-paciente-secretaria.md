@@ -162,6 +162,7 @@ El alta asistida sigue sin crear acceso personal por sí misma (`register_absent
 * **Campo separado:** el formulario de alta ofrece "Correo de acceso personal (opcional)", distinto del correo de contacto. El correo de contacto puede ser compartido y nunca habilita acceso (escenario C10 de #297).
 * **Operación:** `Patients.register_absent_patient_with_access/3`. Si el correo de acceso viene vacío, equivale exactamente al alta asistida. Si tiene formato inválido, se rechaza antes de crear nada (`{:error, :invalid_access_email}`).
 * **Orden:** primero se confirma la transacción del alta. Recién después se reutiliza `link_patient_access_email/4` (#297), que vincula el correo y emite el enlace con el mismo vencimiento, uso único, invalidación de enlaces previos y auditoría.
+* **El correo sale último:** cada paso se confirma antes de enviar nada. Primero se guardan la vinculación (o el reemplazo) y su auditoría. Después se guardan el enlace y su auditoría. Recién al final se envía el correo. Si falla una auditoría, se revierte ese paso y no sale ningún correo, así que el paciente nunca recibe un enlace que no existe. Esto también rige para "Vincular" y "Reemplazar" desde el resumen y para el pedido del propio paciente.
 * **Resultados separados:** Secretaría ve el resultado del alta y, aparte, el del acceso:
   * `:sent`: el proveedor aceptó el envío. Aceptar no prueba que el mensaje haya llegado.
   * `:delivery_failed`: el correo quedó vinculado y el enlace sigue válido, pero el proveedor falló.

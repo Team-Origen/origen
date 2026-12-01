@@ -297,6 +297,12 @@ defmodule Origen.Patients do
           | {:error, Ecto.Changeset.t() | :unauthorized | :invalid_access_email}
   def register_absent_patient_with_access(attrs, secretary_account_id, opts \\ [])
       when is_map(attrs) do
+    with :ok <- authorize_secretary(secretary_account_id) do
+      register_with_optional_access(attrs, secretary_account_id, opts)
+    end
+  end
+
+  defp register_with_optional_access(attrs, secretary_account_id, opts) do
     case requested_access_email(attrs) do
       nil ->
         with {:ok, result} <- register_absent_patient(attrs, secretary_account_id) do
@@ -390,26 +396,33 @@ defmodule Origen.Patients do
                  |> PatientProfile.changeset(%{email: clean_email})
                  |> Repo.update() do
               {:ok, updated_profile} ->
-                {:ok, %{transient_url: transient_url, delivery: delivery}} =
-                  Origen.PatientAccess.request_magic_link_details(clean_email, opts)
-
                 case audit_email_linked(role, actor_account_id, updated_profile.id) do
-                  :ok ->
-                    %{
-                      patient_profile: updated_profile,
-                      outcome: :linked,
-                      access_url: transient_url,
-                      delivery: delivery
-                    }
-
-                  _ ->
-                    Repo.rollback(:audit_unavailable)
+                  :ok -> updated_profile
+                  _ -> Repo.rollback(:audit_unavailable)
                 end
 
               {:error, changeset} ->
                 Repo.rollback(changeset)
             end
           end)
+          |> case do
+            # The magic link is issued and mailed only after the linked email
+            # and its audit event committed.
+            {:ok, updated_profile} ->
+              {:ok, %{transient_url: transient_url, delivery: delivery}} =
+                Origen.PatientAccess.request_magic_link_details(clean_email, opts)
+
+              {:ok,
+               %{
+                 patient_profile: updated_profile,
+                 outcome: :linked,
+                 access_url: transient_url,
+                 delivery: delivery
+               }}
+
+            {:error, reason} ->
+              {:error, reason}
+          end
       end
     end
   end
@@ -474,25 +487,32 @@ defmodule Origen.Patients do
                  })
                  |> Repo.update() do
               {:ok, updated_profile} ->
-                {:ok, %{transient_url: transient_url}} =
-                  Origen.PatientAccess.request_magic_link_details(clean_new_email, opts)
-
                 case audit_email_replaced(role, actor_account_id, updated_profile.id) do
-                  :ok ->
-                    %{
-                      patient_profile: updated_profile,
-                      outcome: :replaced,
-                      access_url: transient_url
-                    }
-
-                  _ ->
-                    Repo.rollback(:audit_unavailable)
+                  :ok -> updated_profile
+                  _ -> Repo.rollback(:audit_unavailable)
                 end
 
               {:error, changeset} ->
                 Repo.rollback(changeset)
             end
           end)
+          |> case do
+            # The new magic link is issued and mailed only after the replacement
+            # and its audit event committed.
+            {:ok, updated_profile} ->
+              {:ok, %{transient_url: transient_url}} =
+                Origen.PatientAccess.request_magic_link_details(clean_new_email, opts)
+
+              {:ok,
+               %{
+                 patient_profile: updated_profile,
+                 outcome: :replaced,
+                 access_url: transient_url
+               }}
+
+            {:error, reason} ->
+              {:error, reason}
+          end
       end
     end
   end
