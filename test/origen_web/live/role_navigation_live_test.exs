@@ -20,6 +20,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
           {"/profesional/agenda?date=2026-11-09", "agenda"},
           {"/profesional/agenda/historial", "history"},
           {"/profesional/agenda/crear", "agenda"},
+          {"/profesional/pacientes", "patients"},
           {"/profesional/solicitudes", "requests"},
           {"/profesional/ajustes", "settings"},
           {"/profesional/ajustes/perfil", "settings"}
@@ -38,7 +39,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
                "Resumen económico"
              )
 
-      refute has_element?(view, "#nav-patients")
+      assert has_element?(view, "#nav-patients[href='/profesional/pacientes']", "Pacientes")
 
       assert has_element?(
                view,

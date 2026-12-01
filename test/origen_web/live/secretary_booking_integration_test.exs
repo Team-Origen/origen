@@ -102,8 +102,11 @@ defmodule OrigenWeb.SecretaryBookingIntegrationTest do
       assert has_element?(view, "#patient-summary-section")
       assert has_element?(view, "#patient-summary-full-name", "Martín Herrera")
       assert has_element?(view, "#patient-summary-document", "DNI 34111222")
-      # Teléfono no verificado no impide reservar en la beta
-      assert has_element?(view, "#patient-summary-phone-verified", "Teléfono no verificado")
+      # El teléfono y el mantenimiento de acceso viven en el detalle dedicado;
+      # su ausencia no impide reservar en la beta.
+      refute has_element?(view, "#patient-summary-phone")
+      refute has_element?(view, "#patient-summary-phone-verified")
+      assert has_element?(view, "#patient-summary-detail-link")
 
       # 2. Inicia reserva asistida y visualiza las agendas del centro
       view

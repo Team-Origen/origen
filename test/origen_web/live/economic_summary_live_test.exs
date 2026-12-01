@@ -38,7 +38,7 @@ defmodule OrigenWeb.EconomicSummaryLiveTest do
     refute html =~ "demo-a"
     refute html =~ "Datos ficticios"
     refute has_element?(view, "#attended-unpaid")
-    refute html =~ "Paciente"
+    refute has_element?(view, "#economic-summary", "Paciente")
     assert appointment.id > 0
   end
 
