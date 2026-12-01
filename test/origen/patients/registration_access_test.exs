@@ -157,7 +157,8 @@ defmodule Origen.Patients.RegistrationAccessTest do
 
     # An invalid issuance clock makes the link issuance fail after the email
     # was linked, so no magic link exists for it.
-    assert {:ok, %{outcome: :created, profile: profile, access: :link_not_issued}} =
+    assert {:ok,
+            %{outcome: :created, profile: profile, access: :link_not_issued, access_url: nil}} =
              Patients.register_absent_patient_with_access(attrs, secretary_id, now: :invalid)
 
     assert Repo.get!(PatientProfile, profile.id).email == "mateo.fernandez@example.test"

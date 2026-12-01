@@ -335,7 +335,7 @@ defmodule Origen.Patients do
           case delivery do
             :accepted -> :sent
             :failed -> :delivery_failed
-            _not_issued -> :link_not_issued
+            :not_issued -> :link_not_issued
           end
 
         %{result | profile: profile} |> Map.merge(%{access: access, access_url: access_url})
