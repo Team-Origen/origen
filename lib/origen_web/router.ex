@@ -56,6 +56,12 @@ defmodule OrigenWeb.Router do
     live "/administrador/cuentas", AdminInternalLive, :index
     live "/secretaria/pacientes", SecretaryPatientLive, :index
     live "/secretaria/agenda", SecretaryAgendaLive, :index
+
+    live_session :secretary_history,
+      on_mount: [{OrigenWeb.InternalAuthLive, :ensure_authenticated}] do
+      live "/secretaria/agenda/historial", OperationalHistoryLive, :secretary
+    end
+
     live "/paciente/acceso", PatientAccessLive, :index
     get "/paciente/acceso/verificar", PatientAccessController, :verify
     post "/paciente/cerrar-sesion", PatientAccessController, :delete
@@ -87,6 +93,7 @@ defmodule OrigenWeb.Router do
       live "/resumen-economico", EconomicSummaryLive, :professional
       live "/solicitudes", ProfessionalRequestsLive, :index
       live "/agenda", ProfessionalAgendaLive, :index
+      live "/agenda/historial", OperationalHistoryLive, :professional
       live "/agenda/crear", ProfessionalPatientSelectionLive, :index
     end
 

@@ -12,7 +12,6 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
   alias Origen.Booking
   alias Origen.PatientAccess
   alias Origen.Patients
-  alias OrigenWeb.Components.AppointmentLifecycle
   alias OrigenWeb.Components.AgendaAppointmentCard
 
   @lifecycle_statuses ~w(requested confirmed)
@@ -35,15 +34,12 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
        access_form: nil,
        access_error: nil,
        access_feedback: nil,
-       history: [],
-       history_error: nil,
        cancellation_appointment_id: nil,
        cancellation_reason: "",
        organization_timezone: Application.fetch_env!(:origen, :organization_timezone),
        lifecycle_statuses: @lifecycle_statuses
      )
-     |> load_agenda(date)
-     |> load_history()}
+     |> load_agenda(date)}
   end
 
   @impl true
@@ -66,7 +62,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
   @impl true
   def handle_event("open_turn_detail", %{"appointment_id" => id}, socket) do
     appointment =
-      Enum.find(socket.assigns.appointments ++ socket.assigns.history, fn appointment ->
+      Enum.find(socket.assigns.appointments, fn appointment ->
         to_string(appointment.id) == id
       end)
 
@@ -237,8 +233,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
          cancellation_reason: ""
        )
        |> put_flash(:info, "Turno cancelado y conservado en el historial.")
-       |> load_agenda(socket.assigns.date)
-       |> load_history()}
+       |> load_agenda(socket.assigns.date)}
     else
       :error ->
         {:noreply, put_flash(socket, :error, "El identificador del turno no es válido.")}
@@ -267,8 +262,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
             {:noreply,
              socket
              |> put_flash(:info, "Se registró la #{label} del turno.")
-             |> load_agenda(socket.assigns.date)
-             |> load_history()}
+             |> load_agenda(socket.assigns.date)}
 
           {:error, reason} ->
             {:noreply, put_flash(socket, :error, lifecycle_error_message(reason))}
@@ -293,13 +287,6 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
     case Integer.parse(to_string(id_str)) do
       {id, ""} when id > 0 -> {:ok, id}
       _other -> :error
-    end
-  end
-
-  defp load_history(socket) do
-    case Booking.list_appointment_history(socket.assigns.current_internal_session) do
-      {:ok, history} -> assign(socket, history: history, history_error: nil)
-      {:error, _reason} -> assign(socket, history: [], history_error: :unavailable)
     end
   end
 
@@ -756,67 +743,14 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
           </div>
         <% end %>
 
-        <section id="professional-appointment-history" aria-labelledby="history-heading">
-          <div class="mb-3 flex items-center justify-between">
-            <div>
-              <h2 id="history-heading" class="text-lg font-semibold text-[#0A3847]">
-                Historial operativo
-              </h2>
-              <p class="mt-1 text-sm text-stone-600">
-                Consultá los estados y resultados de los turnos de tu propia agenda.
-              </p>
-            </div>
-            <span :if={is_nil(@history_error)} class="text-xs text-stone-500">
-              {length(@history)} registros
-            </span>
-          </div>
-
-          <div
-            :if={@history_error}
-            id="professional-history-error"
-            role="alert"
-            class="rounded-xl border border-red-200 bg-white p-6 text-sm text-red-800"
-          >
-            No se pudo cargar el historial operativo. Volvé a intentar más tarde.
-          </div>
-
-          <div
-            :if={is_nil(@history_error) and @history == []}
-            id="professional-history-empty"
-            class="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600"
-          >
-            Todavía no hay registros en el historial de tu agenda.
-          </div>
-
-          <div
-            :if={is_nil(@history_error) and @history != []}
-            id="professional-history-list"
-            class="space-y-3"
-          >
-            <div :for={appointment <- @history}>
-              <AppointmentLifecycle.history
-                appointment={appointment}
-                timezone={@organization_timezone}
-                professional_history={true}
-              >
-                <:actions>
-                  <OrigenWeb.AppointmentPaymentComponent.detail_button
-                    id={"history-view-turn-#{appointment.id}"}
-                    appointment_id={appointment.id}
-                  />
-                </:actions>
-              </AppointmentLifecycle.history>
-            </div>
-          </div>
-          <.live_component
-            :if={@selected_appointment}
-            module={OrigenWeb.AppointmentPaymentComponent}
-            id={"payment-#{@selected_appointment.id}"}
-            appointment={@selected_appointment}
-            principal={@current_internal_session}
-            timezone={@organization_timezone}
-          />
-        </section>
+        <.live_component
+          :if={@selected_appointment}
+          module={OrigenWeb.AppointmentPaymentComponent}
+          id={"payment-#{@selected_appointment.id}"}
+          appointment={@selected_appointment}
+          principal={@current_internal_session}
+          timezone={@organization_timezone}
+        />
       </div>
     </div>
     """

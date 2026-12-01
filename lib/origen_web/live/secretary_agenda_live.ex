@@ -13,7 +13,6 @@ defmodule OrigenWeb.SecretaryAgendaLive do
 
   alias Origen.Appointments.Calendar, as: AppointmentCalendar
   alias Origen.Booking
-  alias OrigenWeb.Components.AppointmentLifecycle
 
   @lifecycle_statuses ~w(requested confirmed)
 
@@ -454,52 +453,6 @@ defmodule OrigenWeb.SecretaryAgendaLive do
           </div>
         </section>
 
-        <section id="secretary-appointment-history" aria-labelledby="secretary-history-heading">
-          <div class="mb-3 flex items-center justify-between">
-            <div>
-              <h2 id="secretary-history-heading" class="text-lg font-semibold text-[#0A3847]">
-                Historial operativo del centro
-              </h2>
-              <p class="mt-1 text-sm text-stone-600">
-                Estados, origen y motivo de todas las agendas autorizadas.
-              </p>
-            </div>
-            <span :if={is_nil(@history_error)} class="text-xs text-stone-500">{length(@history)} registros</span>
-          </div>
-          <div
-            :if={is_nil(@history_error) and @history == []}
-            id="secretary-history-empty"
-            class="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600"
-          >
-            Todavía no hay registros en el historial del centro.
-          </div>
-          <div
-            :if={is_nil(@history_error) and @history != []}
-            id="secretary-history-list"
-            class="space-y-3"
-          >
-            <div
-              :for={appointment <- @history}
-              id={"secretary-history-appointment-#{appointment.id}-wrapper"}
-            >
-              <p class="mb-2 text-sm font-semibold text-stone-700">
-                {patient_identifier(appointment)}
-              </p>
-              <AppointmentLifecycle.history
-                appointment={appointment}
-                timezone={@organization_timezone}
-                id_prefix="secretary-history-appointment"
-                professional_name={professional_name(appointment, @professional_names)}
-                hide_appointment_number={true}
-                professional_label="Profesional"
-              />
-              <OrigenWeb.AppointmentPaymentComponent.detail_button
-                id={"history-view-turn-#{appointment.id}"}
-                appointment_id={appointment.id}
-              />
-            </div>
-          </div>
-        </section>
         <.live_component
           :if={@selected_appointment}
           module={OrigenWeb.AppointmentPaymentComponent}
