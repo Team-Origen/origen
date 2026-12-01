@@ -15,7 +15,7 @@ OpenSpec: `openspec/changes/health-center-beta-core/`, Sprint 5 / implementation
 ## Tasks
 
 - T1 [done locally] — S1–S5, S7 — Professional scoped operations, public tests and handoff; Secretary defaults to denial in the new surface — reads `580c775`, email writes `d245107`.
-- T2 [in progress] — S2, S4–S6 — independent verification and authorized partial PR delivery — commit pending.
+- T2 [done for Professional] — S2, S4–S6 — independent source inspection, local checks and verified partial PR delivery; tracked in `0f58f6c` and the CI runs below. Human approval is not claimed.
 - T3 [blocked] — S1–S6 — Secretary scoped operations, public tests and delivery; requires an approved authoritative server-side center scope, including profiles without appointments — commit pending.
 
 ## Log
@@ -29,3 +29,5 @@ L3 — Implementation run: 13 Professional management tests passed; unchanged se
 L4 — Independent source verification found out-of-range identifiers and a read authorization timing gap plus duplicated selector code. The verifier's separate Mix setup stopped before tests because ASDF could not resolve Mix in its isolated home. Correction RED: three failures in 16 tests due to Postgrex integer encoding. Correction GREEN: 141 focused tests passed, including unchanged Professional and Secretary booking and Agenda regressions. The corrected full candidate passed the standard application suite (1,281 passed, 35 skipped, 8 tagged checks excluded). Delivery is planned as two review slices anchored in `develop`: scoped reads first, then delegated email maintenance. No issue closure or integration approval is claimed.
 
 L5 — Read-only slice `580c775` contains 376 added lines and passed 15 local tests after correcting a missing fixture helper in the slice-only test file. It was published as PR #558 toward `develop`. Email slice `d245107` adds 237 lines and removes 6 in the code, tests and handoff; it is based on the reads branch. Local full-candidate checks were parent-executed. GitHub CI and human acceptance are separate.
+
+L6 — Professional PR #558 ([CI](https://github.com/Team-Origen/origen/actions/runs/46664858755)) and stacked PR #559 ([CI](https://github.com/Team-Origen/origen/actions/runs/46665049099)) both passed branch/issue validation, secret scanning, and Build and Tests. Neither PR was merged and #528 was not closed. Secretary remains blocked on the authoritative center policy; UI and integrated acceptance remain outside this slice.
