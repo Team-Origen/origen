@@ -1,7 +1,9 @@
 defmodule Origen.Patients.PatientManagementTest do
   use Origen.DataCase, async: false
 
-  alias Origen.Patients.PatientManagement
+  import Swoosh.TestAssertions
+
+  alias Origen.Patients.{PatientManagement, PatientProfile, Persona}
   alias Origen.Repo
   alias Origen.Sessions
 
@@ -127,6 +129,171 @@ defmodule Origen.Patients.PatientManagementTest do
       before = state_counts()
       assert {:error, :unauthorized} = PatientManagement.detail(ctx.professional_a, ctx.related)
       assert state_counts() == before
+    end
+  end
+
+  describe "email mutation target identifiers" do
+    test "rejects oversized target identifiers without changing state or delivering mail", ctx do
+      out_of_range = 9_223_372_036_854_775_808
+      before = state_counts()
+      profile = Repo.get!(PatientProfile, ctx.related)
+
+      assert {:error, :unauthorized} =
+               PatientManagement.link_access_email(
+                 ctx.professional_a,
+                 out_of_range,
+                 "new@example.test"
+               )
+
+      assert {:error, :unauthorized} =
+               PatientManagement.replace_access_email(
+                 ctx.professional_a,
+                 out_of_range,
+                 "new@example.test",
+                 "Confirmed identity"
+               )
+
+      assert Repo.get!(PatientProfile, ctx.related) == profile
+      assert state_counts() == before
+      assert_no_email_sent()
+    end
+  end
+
+  describe "link_access_email/4" do
+    test "links access only for an in-scope professional and preserves the identity projection",
+         ctx do
+      assert {:ok, %{patient_profile: updated, outcome: :linked}} =
+               PatientManagement.link_access_email(
+                 ctx.professional_a,
+                 ctx.related,
+                 "ana@example.test"
+               )
+
+      assert updated.email == "ana@example.test"
+      assert updated.persona_id != nil
+      assert_email_sent(fn email -> email.to == [{"", "ana@example.test"}] end)
+
+      assert {:ok, detail} = PatientManagement.detail(ctx.professional_a, ctx.related)
+      assert detail.email == "ana@example.test"
+      assert detail.access_status == :pending_verification
+    end
+
+    test "rejects an out-of-scope target without changing email, links, or audit state", ctx do
+      before = state_counts()
+
+      assert {:error, :unauthorized} =
+               PatientManagement.link_access_email(
+                 ctx.professional_a,
+                 ctx.foreign,
+                 "stolen@example.test"
+               )
+
+      assert state_counts() == before
+      assert Repo.get!(PatientProfile, ctx.foreign).email == "bruno@example.test"
+      refute_email_sent()
+    end
+
+    test "rejects Secretary, administrator, and a revoked professional before any write", ctx do
+      revoked = ctx.professional_b
+
+      Repo.query!(
+        "UPDATE internal_account_sessions SET revoked_at = clock_timestamp() WHERE id = $1",
+        [
+          revoked.session_id
+        ]
+      )
+
+      before = state_counts()
+
+      for principal <- [ctx.secretary, ctx.administrator, revoked] do
+        assert {:error, :unauthorized} =
+                 PatientManagement.link_access_email(principal, ctx.related, "nope@example.test")
+      end
+
+      assert state_counts() == before
+      refute_email_sent()
+    end
+  end
+
+  describe "replace_access_email/5" do
+    test "replaces access only for an in-scope professional and keeps existing effects", ctx do
+      {:ok, _} =
+        PatientManagement.link_access_email(ctx.professional_a, ctx.related, "old@example.test")
+
+      assert_email_sent(fn email -> email.to == [{"", "old@example.test"}] end)
+
+      assert {:ok, %{patient_profile: updated, outcome: :replaced}} =
+               PatientManagement.replace_access_email(
+                 ctx.professional_a,
+                 ctx.related,
+                 "new@example.test",
+                 "Paciente solicita actualización"
+               )
+
+      assert updated.email == "new@example.test"
+      assert updated.sessions_invalidated_at != nil
+      assert_email_sent(fn email -> email.to == [{"", "new@example.test"}] end)
+
+      assert Repo.get!(PatientProfile, ctx.related).email == "new@example.test"
+
+      assert Repo.get!(Persona, Repo.get!(PatientProfile, ctx.related).persona_id).first_name ==
+               "Ana"
+    end
+
+    test "rejects replacement for a foreign target without partial mutation", ctx do
+      before = state_counts()
+
+      assert {:error, :unauthorized} =
+               PatientManagement.replace_access_email(
+                 ctx.professional_a,
+                 ctx.foreign,
+                 "new@example.test",
+                 "Motivo"
+               )
+
+      assert state_counts() == before
+      assert Repo.get!(PatientProfile, ctx.foreign).email == "bruno@example.test"
+      refute_email_sent()
+    end
+
+    test "revalidates a revoked professional before replacement", ctx do
+      {:ok, _} =
+        PatientManagement.link_access_email(ctx.professional_a, ctx.related, "old@example.test")
+
+      Repo.query!(
+        "UPDATE internal_account_sessions SET revoked_at = clock_timestamp() WHERE id = $1",
+        [
+          ctx.professional_a.session_id
+        ]
+      )
+
+      before = state_counts()
+
+      assert {:error, :unauthorized} =
+               PatientManagement.replace_access_email(
+                 ctx.professional_a,
+                 ctx.related,
+                 "new@example.test",
+                 "Motivo"
+               )
+
+      assert state_counts() == before
+      assert Repo.get!(PatientProfile, ctx.related).email == "old@example.test"
+    end
+
+    test "Secretary management remains fail closed", ctx do
+      before = state_counts()
+
+      assert {:error, :unauthorized} =
+               PatientManagement.replace_access_email(
+                 ctx.secretary,
+                 ctx.related,
+                 "secretary@example.test",
+                 "Motivo"
+               )
+
+      assert state_counts() == before
+      refute_email_sent()
     end
   end
 
