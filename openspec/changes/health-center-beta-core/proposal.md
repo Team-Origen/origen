@@ -110,6 +110,7 @@ All items below belong to Sprint 3 (milestone 5). Integration is gated by every 
 
 ### Sprint 5 stabilization and documentation
 
+- Parent [#471](https://github.com/Team-Origen/origen/issues/471): [Backend #528](https://github.com/Team-Origen/origen/issues/528), implementation slice 2 of 4 / backend. Tracks the authorized patient-management domain operations defined in contract #527; frontend and integrated acceptance are tracked separately.
 - Parent [#471](https://github.com/Team-Origen/origen/issues/471): [Contract #527](https://github.com/Team-Origen/origen/issues/527), implementation slice 1 of 4 / contract. [Patient-management contract](../../../docs/sprints/contracts/527-gestion-de-pacientes.md): documentation only; dedicated detail page and association to this change agreed. Contract delivery and closure of #527 were explicitly authorized subject to green CI and merge into `develop`. No implementation, integration, or parent-closure claim.
 
 ## Success criteria
