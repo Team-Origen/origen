@@ -145,15 +145,15 @@ defmodule OrigenWeb.SecretaryPatientRegistrationAccessTest do
     @access_email "lucia.gomez@example.test"
 
     test "a provider failure keeps the registration and explains the link can be requested again" do
-      previous = Application.fetch_env(:origen, :secretary_registration_mailer)
+      previous = Application.fetch_env(:origen, :secretary_access_mailer)
 
       Application.put_env(
         :origen,
-        :secretary_registration_mailer,
+        :secretary_access_mailer,
         OrigenWeb.SecretaryPatientRegistrationAccessTest.ErrorMailer
       )
 
-      on_exit(fn -> restore_env(:secretary_registration_mailer, previous) end)
+      on_exit(fn -> restore_env(:secretary_access_mailer, previous) end)
 
       view = open_registration()
       html = submit_registration(view, Map.put(@registration, "access_email", @access_email))

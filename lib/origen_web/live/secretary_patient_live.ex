@@ -430,7 +430,9 @@ defmodule OrigenWeb.SecretaryPatientLive do
     account_id = socket.assigns.current_internal_session.account_id
     email = Map.get(params, "email", "")
 
-    case Patients.link_patient_access_email(profile.id, email, account_id) do
+    case Patients.link_patient_access_email(profile.id, email, account_id,
+           mailer: access_mailer()
+         ) do
       {:ok, %{patient_profile: updated_profile, access_url: access_url, delivery: delivery}} ->
         search_result = %{socket.assigns.search_result | profile: updated_profile}
 
@@ -485,7 +487,9 @@ defmodule OrigenWeb.SecretaryPatientLive do
     new_email = Map.get(params, "new_email", "")
     reason = Map.get(params, "reason", "")
 
-    case Patients.replace_patient_access_email(profile.id, new_email, account_id, reason) do
+    case Patients.replace_patient_access_email(profile.id, new_email, account_id, reason,
+           mailer: access_mailer()
+         ) do
       {:ok, %{patient_profile: updated_profile, access_url: access_url, delivery: delivery}} ->
         search_result = %{socket.assigns.search_result | profile: updated_profile}
 
@@ -585,7 +589,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
       case Patients.register_absent_patient_with_access(
              params,
              socket.assigns.current_internal_session.account_id,
-             mailer: registration_mailer()
+             mailer: access_mailer()
            ) do
         {:ok,
          %{
@@ -841,13 +845,14 @@ defmodule OrigenWeb.SecretaryPatientLive do
 
   defp outcome_feedback(:reused), do: "La persona ya estaba registrada y fue reutilizada."
 
-  # Test-only seam: lets LiveView tests inject a failing provider. Other
+  # Test-only seam: lets LiveView tests inject a failing provider into the
+  # registration, link and replace flows. Other
   # builds never read the setting, so a stray config cannot swap the mailer.
   if Application.compile_env(:origen, :env) == :test do
-    defp registration_mailer,
-      do: Application.get_env(:origen, :secretary_registration_mailer, Origen.Mailer)
+    defp access_mailer,
+      do: Application.get_env(:origen, :secretary_access_mailer, Origen.Mailer)
   else
-    defp registration_mailer, do: Origen.Mailer
+    defp access_mailer, do: Origen.Mailer
   end
 
   # Registration and access delivery are reported separately (Issue #562):
