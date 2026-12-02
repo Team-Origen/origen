@@ -404,7 +404,7 @@ defmodule Origen.Patients do
                  |> Repo.update() do
               {:ok, updated_profile} ->
                 case audit_email_linked(role, actor_account_id, updated_profile.id) do
-                  :ok -> updated_profile
+                  :ok -> prepare_access_email(updated_profile, opts)
                   _ -> Repo.rollback(:audit_unavailable)
                 end
 
@@ -415,17 +415,16 @@ defmodule Origen.Patients do
           |> case do
             # The magic link is issued and mailed only after the linked email
             # and its audit event committed.
-            {:ok, updated_profile} ->
-              {:ok, %{transient_url: transient_url, delivery: delivery}} =
-                Origen.PatientAccess.request_magic_link_details(clean_email, opts)
+            {:ok, {updated_profile, prepared}} ->
+              result = %{
+                patient_profile: updated_profile,
+                outcome: :linked,
+                access_url: nil,
+                delivery: :not_issued
+              }
 
-              {:ok,
-               %{
-                 patient_profile: updated_profile,
-                 outcome: :linked,
-                 access_url: transient_url,
-                 delivery: delivery
-               }}
+              result = if prepared, do: Map.merge(result, prepared), else: result
+              deliver_access_email({:ok, result}, opts)
 
             {:error, reason} ->
               {:error, reason}
@@ -496,7 +495,7 @@ defmodule Origen.Patients do
                  |> Repo.update() do
               {:ok, updated_profile} ->
                 case audit_email_replaced(role, actor_account_id, updated_profile.id) do
-                  :ok -> updated_profile
+                  :ok -> prepare_access_email(updated_profile, opts)
                   _ -> Repo.rollback(:audit_unavailable)
                 end
 
@@ -507,17 +506,16 @@ defmodule Origen.Patients do
           |> case do
             # The new magic link is issued and mailed only after the replacement
             # and its audit event committed.
-            {:ok, updated_profile} ->
-              {:ok, %{transient_url: transient_url, delivery: delivery}} =
-                Origen.PatientAccess.request_magic_link_details(clean_new_email, opts)
+            {:ok, {updated_profile, prepared}} ->
+              result = %{
+                patient_profile: updated_profile,
+                outcome: :replaced,
+                access_url: nil,
+                delivery: :not_issued
+              }
 
-              {:ok,
-               %{
-                 patient_profile: updated_profile,
-                 outcome: :replaced,
-                 access_url: transient_url,
-                 delivery: delivery
-               }}
+              result = if prepared, do: Map.merge(result, prepared), else: result
+              deliver_access_email({:ok, result}, opts)
 
             {:error, reason} ->
               {:error, reason}
@@ -525,6 +523,49 @@ defmodule Origen.Patients do
       end
     end
   end
+
+  # Scoped management prepares the token and audit atomically with the mutation,
+  # but carries the email only in memory until the owning transaction commits.
+  defp prepare_access_email(profile, opts) do
+    if opts[:defer_access_email] == true do
+      {:ok, details} =
+        Origen.PatientAccess.request_magic_link_details(
+          profile.email,
+          Keyword.put(opts, :defer_delivery, true)
+        )
+
+      case details do
+        %{pending_email: email, transient_url: url} ->
+          {profile, %{pending_email: email, access_url: url}}
+
+        _ ->
+          Repo.rollback(:audit_unavailable)
+      end
+    else
+      {profile, nil}
+    end
+  end
+
+  @doc false
+  def deliver_access_email({:ok, %{patient_profile: profile} = result}, opts) do
+    if opts[:defer_access_email] do
+      {:ok, result}
+    else
+      {email, result} = Map.pop(result, :pending_email)
+
+      if email do
+        delivery = Origen.PatientAccess.deliver_prepared_email(email, opts)
+        {:ok, Map.put(result, :delivery, delivery)}
+      else
+        {:ok, %{transient_url: url, delivery: delivery}} =
+          Origen.PatientAccess.request_magic_link_details(profile.email, opts)
+
+        {:ok, Map.merge(result, %{access_url: url, delivery: delivery})}
+      end
+    end
+  end
+
+  def deliver_access_email(result, _opts), do: result
 
   @doc """
   Verifies whether a patient session is valid.

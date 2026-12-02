@@ -52,10 +52,16 @@ defmodule Origen.PatientAccess do
   @spec request_magic_link_details(String.t(), keyword()) ::
           {:ok, %{transient_url: String.t() | nil, delivery: :accepted | :failed | :not_issued}}
   def request_magic_link_details(email, opts \\ []) do
-    {:ok, %{url: url, delivery: delivery}} =
+    {:ok, %{url: url, delivery: delivery} = result} =
       issue_link(email, Keyword.put(opts, :transient_url, true), :email)
 
-    {:ok, %{transient_url: url, delivery: delivery}}
+    details = %{transient_url: url, delivery: delivery}
+
+    {:ok,
+     if(Map.has_key?(result, :pending_email),
+       do: Map.put(details, :pending_email, result.pending_email),
+       else: details
+     )}
   rescue
     _ -> {:ok, %{transient_url: nil, delivery: :not_issued}}
   end
@@ -134,7 +140,9 @@ defmodule Origen.PatientAccess do
   defp issue_link(email, opts, delivery) when is_binary(email) do
     clean_email = email |> String.trim() |> String.downcase()
 
-    if Regex.match?(@email_regex, clean_email) and linked_patient_email?(clean_email) do
+    if (not Repo.in_transaction?() or opts[:defer_delivery] == true) and
+         Regex.match?(@email_regex, clean_email) and
+         linked_patient_email?(clean_email) do
       now = Keyword.get(opts, :now, DateTime.utc_now())
       ttl = Keyword.get(opts, :ttl_seconds, @default_ttl_seconds)
       expires_at = DateTime.add(now, ttl, :second)
@@ -168,6 +176,10 @@ defmodule Origen.PatientAccess do
             _ -> opts
           end
 
+        # Build before commit: malformed configuration must not invalidate a usable link.
+        email_msg =
+          if delivery == :email, do: Email.magic_link(clean_email, raw_token, email_opts)
+
         # 4. Append audit event (reference only, never token or full URL)
         with {:ok, event} <- Events.magic_link_issued({:anonymous, nil}, clean_email),
              {:ok, _} <- Writer.append(event, {:allow, :sys_01}) do
@@ -191,18 +203,20 @@ defmodule Origen.PatientAccess do
               nil
           end
 
-        %{url: transient_url, raw_token: raw_token, email_opts: email_opts}
+        %{url: transient_url, email_msg: email_msg}
       end)
       |> case do
         # The email leaves only after the link and its audit event committed, so
         # a rolled-back issuance never reaches the patient's inbox.
-        {:ok, %{url: url, raw_token: raw_token, email_opts: email_opts}} ->
-          delivery_status =
-            if delivery == :email,
-              do: deliver_link(clean_email, raw_token, email_opts, opts),
-              else: :skipped
+        {:ok, %{url: url, email_msg: email_msg}} ->
+          if delivery == :email and opts[:defer_delivery] == true do
+            {:ok, %{url: url, delivery: :not_issued, pending_email: email_msg}}
+          else
+            delivery_status =
+              if delivery == :email, do: deliver_link(email_msg, opts), else: :skipped
 
-          {:ok, %{url: url, delivery: delivery_status}}
+            {:ok, %{url: url, delivery: delivery_status}}
+          end
 
         {:error, _} ->
           {:ok, %{url: nil, delivery: :not_issued}}
@@ -214,16 +228,19 @@ defmodule Origen.PatientAccess do
 
   defp issue_link(_invalid, _opts, _delivery), do: {:ok, %{url: nil, delivery: :not_issued}}
 
+  @doc false
+  def deliver_prepared_email(email, opts) do
+    if Repo.in_transaction?(), do: :not_issued, else: deliver_link(email, opts)
+  end
+
   # Delivery failure never gates issuance: the link stays valid and the
   # academic modality does not depend on provider availability.
-  defp deliver_link(clean_email, raw_token, email_opts, opts) do
-    mailer = Keyword.get(opts, :mailer, Origen.Mailer)
+  defp deliver_link(email_msg, opts) do
+    mailer = Keyword.get(opts, :mailer, Origen.PatientAccess.Mailer)
 
     outcome =
       try do
-        clean_email
-        |> Email.magic_link(raw_token, email_opts)
-        |> mailer.deliver()
+        mailer.deliver(email_msg)
       rescue
         exception -> {:error, exception}
       catch
@@ -232,11 +249,17 @@ defmodule Origen.PatientAccess do
 
     case outcome do
       {:error, _reason} ->
-        Logger.warning("patient magic link email delivery failed: returned_error")
+        Logger.warning(
+          "patient_magic_link_delivery_failed: patient magic link email delivery failed: returned_error"
+        )
+
         :failed
 
       {:exit, _reason} ->
-        Logger.warning("patient magic link email delivery failed: process_exit")
+        Logger.warning(
+          "patient_magic_link_delivery_failed: patient magic link email delivery failed: process_exit"
+        )
+
         :failed
 
       _ ->

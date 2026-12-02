@@ -10,11 +10,12 @@ defmodule Origen.PatientAccess.Email do
   The token is embedded in the link and delivered only to the target mailbox.
   """
   def magic_link(email, raw_token, opts \\ []) do
+    config = Application.fetch_env!(:origen, :patient_access_email)
     link = magic_link_url(raw_token, opts)
 
     new()
     |> to(email)
-    |> from({"Origen", "noreply@example.test"})
+    |> from({"Origen", Keyword.fetch!(config, :from)})
     |> subject("Tu enlace de acceso a Origen")
     |> html_body("""
     <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
@@ -30,6 +31,12 @@ defmodule Origen.PatientAccess.Email do
       </p>
     </div>
     """)
+    # One bounded attempt: a timeout does not prove the provider rejected mail.
+    |> put_private(:client_options,
+      retry: false,
+      receive_timeout: 5_000,
+      connect_options: [timeout: 5_000]
+    )
     |> text_body("""
     Acceso sin contraseña a Origen
 
