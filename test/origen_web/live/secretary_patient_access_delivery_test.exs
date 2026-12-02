@@ -1,3 +1,7 @@
+defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest.ErrorMailer do
+  def deliver(_email), do: {:error, :smtp_unavailable}
+end
+
 defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest do
   @moduledoc """
   Issue #562 review: "Vincular" and "Reemplazar" from the patient detail page
@@ -88,6 +92,67 @@ defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest do
     refute has_element?(view, "#access-feedback")
     assert Repo.get!(PatientProfile, profile.id).email == "antiguo@example.test"
     refute_email_sent()
+  end
+
+  describe "provider failure" do
+    setup do
+      previous = Application.fetch_env(:origen, :secretary_access_mailer)
+
+      Application.put_env(
+        :origen,
+        :secretary_access_mailer,
+        OrigenWeb.SecretaryPatientAccessDeliveryTest.ErrorMailer
+      )
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:origen, :secretary_access_mailer, value)
+          :error -> Application.delete_env(:origen, :secretary_access_mailer)
+        end
+      end)
+    end
+
+    test "linking an access email whose mail failed does not claim it was sent", %{
+      conn: conn,
+      profile: profile
+    } do
+      view = open_detail(conn, profile)
+
+      view |> element("#btn-open-link-access") |> render_click()
+
+      view
+      |> form("#link-access-form", access: %{"email" => "lucia.vazquez@example.test"})
+      |> render_submit()
+
+      assert has_element?(view, "#access-feedback", "No se pudo enviar el enlace de comprobación")
+      refute has_element?(view, "#access-feedback", "Se ha enviado")
+      assert Repo.get!(PatientProfile, profile.id).email == "lucia.vazquez@example.test"
+    end
+
+    test "replacing an access email whose mail failed does not claim it was sent", %{
+      conn: conn,
+      profile: profile,
+      secretary_account: secretary_account
+    } do
+      {:ok, _} =
+        Patients.link_patient_access_email(profile, "antiguo@example.test", secretary_account.id)
+
+      assert_email_sent()
+      view = open_detail(conn, profile)
+
+      view |> element("#btn-open-replace-access") |> render_click()
+
+      view
+      |> form("#replace-access-form",
+        access: %{"new_email" => "renovado@example.test", "reason" => "Cambio presencial"}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#access-feedback", "No se pudo enviar el enlace de comprobación")
+      refute has_element?(view, "#access-feedback", "se envió el enlace")
+      assert Repo.get!(PatientProfile, profile.id).email == "renovado@example.test"
+      refute_email_sent()
+    end
   end
 
   defp reject_audit_event!(event) do

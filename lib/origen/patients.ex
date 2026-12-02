@@ -319,13 +319,20 @@ defmodule Origen.Patients do
 
   defp requested_access_email(attrs) do
     case Map.get(attrs, "access_email") || Map.get(attrs, :access_email) do
+      nil ->
+        nil
+
       value when is_binary(value) ->
         if String.trim(value) == "", do: nil, else: value
 
-      _ ->
-        nil
+      # An explicitly supplied non-string value is rejected, not ignored.
+      value ->
+        value
     end
   end
+
+  defp validate_access_email(email) when not is_binary(email),
+    do: {:error, :invalid_access_email}
 
   defp validate_access_email(email) do
     case validate_email_format(email) do

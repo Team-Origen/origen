@@ -122,7 +122,8 @@ defmodule OrigenWeb.PatientManagementLive do
       case PatientManagement.link_access_email(
              socket.assigns.current_internal_session,
              patient_id,
-             Changeset.get_field(changeset, :email)
+             Changeset.get_field(changeset, :email),
+             mailer: OrigenWeb.AccessMailer.mailer()
            ) do
         {:ok, result} ->
           {:noreply,
@@ -163,7 +164,8 @@ defmodule OrigenWeb.PatientManagementLive do
              socket.assigns.current_internal_session,
              patient_id,
              Changeset.get_field(changeset, :new_email),
-             Changeset.get_field(changeset, :reason)
+             Changeset.get_field(changeset, :reason),
+             mailer: OrigenWeb.AccessMailer.mailer()
            ) do
         {:ok, result} ->
           {:noreply,

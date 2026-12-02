@@ -75,6 +75,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
            |> assign(:registration_form, nil)
            |> assign(:registration_document, nil)
            |> assign(:registration_identity, nil)
+           |> assign(:registered_identity, nil)
            |> assign(:registration_outcome, nil)
            |> assign(:registration_access, nil)
            |> assign(:registration_error, false)
@@ -146,6 +147,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
                socket
                |> assign(:search_result, :not_found)
                |> assign(:registration_identity, {doc_type, doc_num})
+               |> assign(:registered_identity, nil)
                |> assign(
                  :registration_form,
                  to_form(register_changeset(registration_params), as: :registration)
@@ -159,6 +161,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
               {:noreply,
                socket
                |> assign(:search_result, %{persona: persona, profile: profile})
+               |> assign(:registered_identity, nil)
                |> assign(:registration_form, nil)
                |> assign(:registration_document, nil)
                |> assign(:registration_outcome, nil)
@@ -175,11 +178,21 @@ defmodule OrigenWeb.SecretaryPatientLive do
 
   @impl true
   def handle_event("validate_registration", %{"registration" => params}, socket) do
-    if registration_matches_search?(socket, params) do
-      {:noreply,
-       assign(socket, :registration_form, to_form(register_changeset(params), as: :registration))}
-    else
-      {:noreply, clear_registration(socket)}
+    cond do
+      registration_matches_search?(socket, params) ->
+        {:noreply,
+         assign(
+           socket,
+           :registration_form,
+           to_form(register_changeset(params), as: :registration)
+         )}
+
+      already_registered?(socket, params) ->
+        # A late form change must not wipe the registration result.
+        {:noreply, socket}
+
+      true ->
+        {:noreply, clear_registration(socket)}
     end
   end
 
@@ -187,13 +200,19 @@ defmodule OrigenWeb.SecretaryPatientLive do
 
   @impl true
   def handle_event("register", %{"registration" => params}, socket) do
-    if registration_matches_search?(socket, params) do
-      register_patient(socket, params)
-    else
-      {:noreply,
-       socket
-       |> clear_registration()
-       |> put_flash(:error, "Buscá el documento antes de registrar la persona.")}
+    cond do
+      registration_matches_search?(socket, params) ->
+        register_patient(socket, params)
+
+      already_registered?(socket, params) ->
+        # A late duplicate submit must not wipe the registration result.
+        {:noreply, socket}
+
+      true ->
+        {:noreply,
+         socket
+         |> clear_registration()
+         |> put_flash(:error, "Buscá el documento antes de registrar la persona.")}
     end
   end
 
@@ -364,12 +383,21 @@ defmodule OrigenWeb.SecretaryPatientLive do
         {params["document_type"], Persona.normalize_number(params["document_number"])}
   end
 
+  # Set only by a successful register and reset by every search, so later
+  # summary actions (booking) do not make a stale event wipe the view.
+  defp already_registered?(socket, params) do
+    socket.assigns.registered_identity != nil and
+      socket.assigns.registered_identity ==
+        {params["document_type"], Persona.normalize_number(params["document_number"])}
+  end
+
   defp clear_registration(socket) do
     socket
     |> assign(:search_result, nil)
     |> assign(:registration_form, nil)
     |> assign(:registration_document, nil)
     |> assign(:registration_identity, nil)
+    |> assign(:registered_identity, nil)
     |> assign(:registration_outcome, nil)
     |> assign(:registration_access, nil)
     |> assign(:registration_error, false)
@@ -392,13 +420,15 @@ defmodule OrigenWeb.SecretaryPatientLive do
     if changeset.valid? do
       case Patients.register_absent_patient_with_access(
              params,
-             socket.assigns.current_internal_session.account_id
+             socket.assigns.current_internal_session.account_id,
+             mailer: OrigenWeb.AccessMailer.mailer()
            ) do
         {:ok, %{persona: persona, profile: profile, outcome: outcome, access: access}} ->
           {:noreply,
            socket
            |> refresh_patient_list()
            |> assign(:search_result, %{persona: persona, profile: profile})
+           |> assign(:registered_identity, socket.assigns.registration_identity)
            |> assign(:registration_form, nil)
            |> assign(:registration_document, nil)
            |> assign(:registration_outcome, outcome)
