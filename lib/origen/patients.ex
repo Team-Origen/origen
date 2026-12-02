@@ -349,8 +349,6 @@ defmodule Origen.Patients do
             :accepted -> :sent
             :failed -> :delivery_failed
             :not_issued -> :link_not_issued
-            # A non-email issuance sends nothing; any other status still raises.
-            :skipped -> :link_not_issued
           end
 
         %{result | profile: profile} |> Map.merge(%{access: access, access_url: access_url})
