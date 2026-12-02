@@ -27,7 +27,7 @@ Completar al cerrar la revisión final. No registrar aquí enlaces privados ni d
 
 | Material | Origen | Estado | Uso en el informe final |
 | --- | --- | --- | --- |
-| [`Origen_Documentacion.md`](../../Origen_Documentacion.md): especificación IEEE 830, historias de usuario y backlog de Sprints 0 y 1 | Informática Aplicada I; última modificación 7/10/2026 | Histórico. Describe funciones que no forman parte del alcance final (por ejemplo, ingreso con Google, comprobantes y reporte financiero) | Base de estructura IEEE 830 y antecedente histórico; no copiar requisitos sin contrastarlos con #266 |
+| [`Origen_Documentacion.md`](../../Origen_Documentacion.md): especificación IEEE 830, historias de usuario y backlog de Sprints 0 y 1 | Informática Aplicada I; última modificación 7/10/2026 | Histórico. Describe funciones que no forman parte del alcance final (por ejemplo, ingreso con Google y comprobantes) y otras que se acotaron (el reporte financiero se entregó como resumen económico) | Base de estructura IEEE 830 y antecedente histórico; no copiar requisitos sin contrastarlos con #266 |
 | [Documentación Sprint 4](../sprint-4/historias-y-casos-de-uso/README.md): casos de uso, historias de usuario, modelo de datos y diagramas SVG | Entrega Sprint 4 (#466); última modificación 11/11/2026 | Vigente con diferencias (ver [Diferencias detectadas](#diferencias-detectadas)) | Fuente principal de casos de uso, historias y DER, previa actualización |
 | [Plan tentativo de sprints](../PLAN_TENTATIVO_11_SPRINTS.md) y [Reprogramación y fundamentación](../REPROGRAMACION_Y_FUNDAMENTACION.md) | Planificación del proyecto | Vigente como registro histórico | Metodología y su justificación |
 | [Historial de Sprint 0](../SPRINT_00.md), [Guía de trabajo de la beta](../GUIA_TRABAJO_BETA.md) y [Guía del historial de sprints](../README.md) | Proceso del equipo | Vigente | Documentación de la metodología |
@@ -68,7 +68,8 @@ Estados: **Reutilizable** (vigente, solo revisar redacción), **Actualizar** (ex
 
 `Origen_Documentacion.md` es anterior a las decisiones del Wayfinder #266 y no debe usarse como fuente de requisitos sin contrastarlo. Diferencias observadas:
 
-- Incluye funciones que no forman parte del alcance final entregado: ingreso con Google (HU 8.1), gestión de representación de paciente (HU 8.3), carga de comprobantes (HU 5.2) y reporte financiero (HU 5.3).
+- Incluye funciones que no forman parte del alcance final entregado: ingreso con Google (HU 8.1), gestión de representación de paciente (HU 8.3) y carga de comprobantes (HU 5.2).
+- El reporte financiero (HU 5.3) se acotó al resumen económico por fecha de turno (#388): conservar la historia como antecedente y describir el alcance entregado, sin presentarlo como un requisito nuevo.
 - No refleja el alta asistida separada del acceso por correo (#268), el ciclo de cuentas internas con invitación y TOTP (#372), el ciclo de vida del turno con vencimiento (#285), los pagos simples (#384), el resumen económico por fecha de turno (#388) ni la gestión de pacientes con alcance por rol (#527).
 
 ### Casos de uso e historias (Sprint 4)
@@ -96,6 +97,7 @@ PRs fusionados en `develop` desde el 11/11/2026 con impacto en el informe. Confi
 
 | Funcionalidad | Issues | PRs |
 | --- | --- | --- |
+| Pagos simples y su corrección | #384, #387 | #474, #495 |
 | Resumen económico real por fecha de turno | #389, #391 | #500, #509, #510 |
 | Despliegue en Render con versionado semántico y alta del primer Administrador | — | #501, #503, #504, #506, #507, #516 |
 | Vinculación de correo del paciente con enlace de comprobación desde Secretaría | #521 | #523, #525, #526 |
