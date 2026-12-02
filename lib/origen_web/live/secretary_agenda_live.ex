@@ -13,6 +13,7 @@ defmodule OrigenWeb.SecretaryAgendaLive do
 
   alias Origen.Appointments.Calendar, as: AppointmentCalendar
   alias Origen.Booking
+  alias OrigenWeb.Components.AppointmentState
 
   @lifecycle_statuses ~w(requested confirmed)
 
@@ -226,18 +227,6 @@ defmodule OrigenWeb.SecretaryAgendaLive do
 
   defp lifecycle_error_message(_reason), do: "No se pudo actualizar el ciclo del turno."
 
-  defp status_badge(status) do
-    case to_string(status) do
-      "requested" -> {"Pendiente de aprobación", "bg-amber-50 text-amber-800 border-amber-200"}
-      "confirmed" -> {"Confirmado", "bg-emerald-50 text-emerald-800 border-emerald-200"}
-      "expired" -> {"Vencido", "bg-stone-100 text-stone-700 border-stone-300"}
-      "cancelled" -> {"Cancelado", "bg-rose-50 text-rose-800 border-rose-200"}
-      "attended" -> {"Asistió", "bg-blue-50 text-blue-800 border-blue-200"}
-      "no_show" -> {"No asistió", "bg-blue-50 text-blue-800 border-blue-200"}
-      other -> {String.capitalize(other), "bg-stone-50 text-stone-700 border-stone-200"}
-    end
-  end
-
   @impl true
   def render(assigns) do
     ~H"""
@@ -352,7 +341,6 @@ defmodule OrigenWeb.SecretaryAgendaLive do
               id={"secretary-appointment-#{appointment.id}"}
               class="rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
             >
-              <% {label, classes} = status_badge(appointment.status) %>
               <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h3 class="font-semibold text-stone-900">{appointment.consultation_type_name}</h3>
@@ -373,7 +361,7 @@ defmodule OrigenWeb.SecretaryAgendaLive do
                     Profesional: {professional_name(appointment, @professional_names)}
                   </p>
                 </div>
-                <span class={"inline-flex w-fit rounded-full border px-3 py-1 text-xs font-semibold " <> classes}>{label}</span>
+                <AppointmentState.badge status={appointment.status} />
               </div>
 
               <div class="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4">

@@ -11,6 +11,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
 
   alias Origen.Booking
   alias OrigenWeb.Components.AgendaAppointmentCard
+  alias OrigenWeb.Components.AppointmentState
 
   @lifecycle_statuses ~w(requested confirmed)
 
@@ -402,7 +403,6 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
         <%= if is_nil(@error) and @appointments != [] do %>
           <div id="agenda-appointments-list" class="space-y-3" role="list">
             <%= for appt <- @appointments do %>
-              <% {status_label, status_classes} = status_badge(appt.status) %>
               <AgendaAppointmentCard.card id={"appointment-#{appt.id}"}>
                 <:appointment>
                   <div class="flex items-center gap-2.5">
@@ -412,9 +412,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                         @organization_timezone
                       )}
                     </span>
-                    <span class={"text-xs font-semibold px-2.5 py-0.5 rounded-full border " <> status_classes}>
-                      {status_label}
-                    </span>
+                    <AppointmentState.badge status={appt.status} />
                   </div>
 
                   <p class="text-xs sm:text-sm font-medium text-stone-700">
@@ -573,19 +571,6 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
       end
 
     "#{day_name}, #{d.day} de #{month_name} de #{d.year}"
-  end
-
-  defp status_badge(status) do
-    case to_string(status) do
-      "reserved" -> {"Reservado", "bg-sky-50 text-sky-700 border-sky-200"}
-      "confirmed" -> {"Confirmado", "bg-emerald-50 text-emerald-700 border-emerald-200"}
-      "attended" -> {"Atendido", "bg-stone-100 text-stone-700 border-stone-300"}
-      "expired" -> {"Vencido", "bg-stone-100 text-stone-700 border-stone-300"}
-      "cancelled" -> {"Cancelado", "bg-rose-50 text-rose-700 border-rose-200"}
-      "no_show" -> {"Ausente", "bg-amber-50 text-amber-700 border-amber-200"}
-      "requested" -> {"Solicitado", "bg-indigo-50 text-indigo-700 border-indigo-200"}
-      other -> {String.capitalize(other), "bg-stone-50 text-stone-700 border-stone-200"}
-    end
   end
 
   defp format_document_type(type) do

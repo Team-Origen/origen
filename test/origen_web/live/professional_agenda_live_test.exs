@@ -731,8 +731,8 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       conn = put_internal_session(ctx.conn, ctx.prof_token)
       {:ok, view, _html} = live(conn, ~p"/profesional/solicitudes")
 
-      # El turno solicitado muestra badge Solicitado y botones de acción
-      assert has_element?(view, ".border-indigo-200", "Solicitado")
+      # El turno solicitado muestra badge Pendiente de aprobación y botones de acción
+      assert has_element?(view, ".border-amber-200", "Pendiente de aprobación")
       assert has_element?(view, "button[phx-click='accept_request']", "Aceptar")
       assert has_element?(view, "button[phx-click='reject_request']", "Rechazar")
 
@@ -883,7 +883,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
 
       {:ok, view, _} = live(conn, ~p"/profesional/solicitudes")
       # Existing pending requests are not resolved by a configuration change.
-      assert has_element?(view, ".border-indigo-200", "Solicitado")
+      assert has_element?(view, ".border-amber-200", "Pendiente de aprobación")
       assert has_element?(view, "button[phx-click='accept_request']", "Aceptar")
     end
 
@@ -916,7 +916,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
     )
 
     {:ok, view, _} = live(put_internal_session(ctx.conn, ctx.prof_token), ~p"/profesional/agenda")
-    assert has_element?(view, ".border-indigo-200", "Solicitado")
+    assert has_element?(view, ".border-amber-200", "Pendiente de aprobación")
     assert has_element?(view, "[phx-click=open_cancellation]")
     assert has_element?(view, "#create-professional-appointment")
     refute has_element?(view, "#approval-config-panel")
@@ -1057,7 +1057,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
 
     {:ok, unchanged, _} = live(own_conn, "/profesional/solicitudes?date=#{date}")
     assert has_element?(unchanged, "#accept-request-#{id}")
-    assert has_element?(unchanged, ".border-indigo-200", "Solicitado")
+    assert has_element?(unchanged, ".border-amber-200", "Pendiente de aprobación")
   end
 
   # Helpers para fixtures

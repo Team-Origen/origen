@@ -58,7 +58,7 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
         "/profesional/agenda?date=#{Date.to_iso8601(ctx.date)}"
       )
 
-    assert agenda_html =~ "Solicitado"
+    assert agenda_html =~ "Pendiente de aprobación"
 
     assert has_element?(
              professional_view,

@@ -1,6 +1,8 @@
 defmodule OrigenWeb.Components.AppointmentLifecycle do
   use OrigenWeb, :html
 
+  alias OrigenWeb.Components.AppointmentState
+
   attr :appointment, :map, required: true
   attr :timezone, :string, required: true
   attr :id_prefix, :string, default: "professional-history-appointment"
@@ -49,9 +51,7 @@ defmodule OrigenWeb.Components.AppointmentLifecycle do
           </p>
         </div>
 
-        <span class={"inline-flex w-fit rounded-full border px-3 py-1 text-xs font-semibold #{status_class(@appointment.status)}"}>
-          {status_label(@appointment.status)}
-        </span>
+        <AppointmentState.badge status={@appointment.status} />
       </div>
 
       <div
@@ -73,24 +73,6 @@ defmodule OrigenWeb.Components.AppointmentLifecycle do
 
   defp local_time(datetime, timezone, format),
     do: datetime |> DateTime.shift_zone!(timezone) |> Calendar.strftime(format)
-
-  defp status_label("requested"), do: "Pendiente de aprobación"
-  defp status_label("confirmed"), do: "Confirmado"
-  defp status_label("expired"), do: "Vencido"
-  defp status_label("cancelled"), do: "Cancelado"
-  defp status_label("attended"), do: "Asistió"
-  defp status_label("no_show"), do: "No asistió"
-  defp status_label(_status), do: "Estado no disponible"
-
-  defp status_class("confirmed"), do: "bg-emerald-100 text-emerald-800 border-emerald-200"
-  defp status_class("requested"), do: "bg-amber-100 text-amber-800 border-amber-200"
-  defp status_class("expired"), do: "bg-stone-200 text-stone-700 border-stone-300"
-  defp status_class("cancelled"), do: "bg-red-100 text-red-800 border-red-200"
-
-  defp status_class(status) when status in ["attended", "no_show"],
-    do: "bg-blue-100 text-blue-800 border-blue-200"
-
-  defp status_class(_status), do: "bg-stone-100 text-stone-700 border-stone-200"
 
   defp cancellation_origin_label("professional"), do: "Profesional"
   defp cancellation_origin_label("secretary"), do: "Secretaría"
