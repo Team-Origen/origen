@@ -34,6 +34,14 @@ Refresh and send failures return opaque atoms. Never log configuration, provider
 responses, MIME bodies or access tokens. Tests simulate HTTP and need no live
 Google account. This slice provides the transport without selecting it in runtime.
 
+## Offline public-boundary checks
+
+The public patient mailer tests decode actual Swoosh/Mail MIME, check the usable
+link in both bodies and the absence of OAuth credentials, and simulate refresh
+and send failures. They also pin HTTP redirect/retry/timeouts and a fresh refresh
+per independent delivery. This verifies the public adapter boundary without
+Google network traffic; it is not evidence of inbox receipt or deployed HTTPS.
+
 Production transport configuration and public HTTPS acceptance follow in the
 remaining #490 stack. Do not treat this intermediate slice as a deployed Gmail
 configuration or as evidence of external delivery.
