@@ -21,6 +21,19 @@ not contain tokens, recipients, bodies, provider payloads or credentials. Provid
 acceptance and inbox receipt are different observations. A send timeout must not
 be treated as permission to resend blindly.
 
+## Gmail transport
+
+`Origen.PatientAccess.GmailAdapter` wraps the installed Swoosh Gmail adapter and
+Mail MIME builder. Each delivery makes one OAuth refresh request followed by one
+Gmail HTTPS send, using only `gmail.send`. Token and send endpoints are pinned;
+redirects and retries are disabled, with bounded connection/receive timeouts.
+There is no token cache, queue or implicit resend. Only a valid provider message
+ID counts as acceptance, not inbox receipt.
+
+Refresh and send failures return opaque atoms. Never log configuration, provider
+responses, MIME bodies or access tokens. Tests simulate HTTP and need no live
+Google account. This slice provides the transport without selecting it in runtime.
+
 Production transport configuration and public HTTPS acceptance follow in the
 remaining #490 stack. Do not treat this intermediate slice as a deployed Gmail
 configuration or as evidence of external delivery.
