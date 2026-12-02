@@ -13,12 +13,23 @@ Contract: `docs/sprints/contracts/392-coherencia-navegacion-mensajes.md` · base
 
 ## Tasks
 
-- T1 · S1, S5 · Align lifecycle labels and financial context across existing role views · worker · commit pending.
-- T2 · S2, S5 · Verify and close accessible feedback and agenda detail interaction gaps · worker · commit pending.
-- T3 · S2–S6 · Verify navigation, permission boundaries, optional photo and integrated frontend regressions; record evidence · parent/verifier · commit pending.
+- T1 · S1, S5 · Align lifecycle labels and financial context across existing role views · worker · verified · `f03c88b`.
+- T2 · S2, S5 · Verify and close accessible feedback and agenda detail interaction gaps · worker · verified in LiveView · `7c52254`.
+- T3 · S2–S5 · Verify navigation, permission boundaries, optional photo and frontend regressions · parent · automated checks passed · `17e37fd`; independent execution unavailable (L6).
+- T4 · S6 · Record explicit interface approval · awaiting human review · no approval or integration claim.
 
 ## Log
 
 L1: Tengo que seguir con la father issue #289 "Coherencia de navegación y mensajes del núcleo". Ya está hecho el contrato (#392). Ahora hay que proseguir con la implementación en el frontend (interfaz). Para realizar la implementación de esta subissue lee la documentación, lee el contrato hecho en #392, lee la subissue #393 (https://github.com/Team-Origen/origen/issues/393). Implementa el código para lograr la coherencia de navegación y mensajes en base a lo que pida la subissue #393 y la documentación. Cumple con los criterios de aceptación de la subissue. Para la implementación, si llegara a ser necesario, divide la carga total de trabajo en unidades lógicas (PRs) hacia develop. Autorizo a que utilices la sesión actual de GH.
 
-L2: GitHub native dependencies: #393 depends on closed #392; current #289 blockers #280–#285, #287 and #288 are closed. No new dependencies. #392 is merged into `develop` via #589. No code, approval, or integration outcome recorded yet for #393.
+L2: GitHub native dependencies: #393 depends on closed #392; current #289 blockers #280–#285, #287 and #288 are closed. No new dependencies. #392 is merged into `develop` via #589. No approval or integration outcome recorded yet for #393.
+
+L3: T1 focused LiveView regressions passed (75 tests) after switching from the unavailable default PostgreSQL port to an isolated local cluster. The initial RED attempt hit connection refusal before running assertions. Replaying the changed LiveView expectations against unchanged `develop` gave five expected failures (37/42 passed).
+
+L4: T2 LiveView RED: 10 expected failures (52/62 passed); GREEN: 62 passed. The tests cover status/alert announcements and rendered dialog semantics and focus/Escape wiring, not actual browser focus or announcements.
+
+L5: The 59 focused navigation, profile, payment preview, summary, and state tests passed. The no-photo journey uses test records and real application persistence on local PostgreSQL; the preview uses a test double. Neither is a deployed browser run. Phoenix compilation with warnings treated as errors and Tailwind/esbuild asset builds passed.
+
+L6: The first full suite found two manual-approval tests with stale “Solicitado” expectations (1,326/1,328 passed, 35 skipped, eight excluded). Updated only the expected UI labels, not the asserted workflow. The independent verifier did not execute tests because its isolated snapshot rejected the setup inputs. Human approval for #393 is not recorded; browser validation and integration #394 remain separate.
+
+L7: Corrected manual-approval journey: seven tests passed. Final `mix test` on isolated local PostgreSQL: 1,328 passed, 35 skipped, eight excluded (`postgres_security`), exit 0. The suite logged deferred expiry sweeps without SQL Sandbox ownership; no reported test failed. The browser-specific behavior (actual focus, Escape, and Back/Forward) was not executed.
