@@ -88,9 +88,35 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
     test "#{role} preserves payment on #{outcome} and corrects without enabling repayment",
          context do
       principal = Map.fetch!(context, unquote(role))
-      appointment = appointment(context.fixture, status: "confirmed")
+      day_offset = if unquote(outcome) == :cancelled, do: 2, else: -2
+
+      appointment =
+        appointment(context.fixture,
+          status: "confirmed",
+          start_time: DateTime.add(today(), day_offset, :day)
+        )
+
+      agenda_date =
+        appointment.start_time
+        |> DateTime.shift_zone!(Application.fetch_env!(:origen, :organization_timezone))
+        |> DateTime.to_date()
+        |> Date.to_iso8601()
+
       id = appointment.id
-      {:ok, view, _} = live(internal_conn(principal), unquote(path))
+
+      agenda_path =
+        if unquote(role) == :professional,
+          do: unquote(path) <> "?date=" <> agenda_date,
+          else: unquote(path)
+
+      {:ok, view, _} = live(internal_conn(principal), agenda_path)
+
+      if unquote(role) == :secretary do
+        view
+        |> form("#secretary-agenda-date-form", date: agenda_date)
+        |> render_change()
+      end
+
       open_detail(view, id)
       pay(view, id, "cash")
       view |> element("#close-turn-detail") |> render_click()
@@ -111,6 +137,9 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
         )
         |> render_click()
       end
+
+      assert {:ok, transitioned_history} = Booking.list_appointment_history(principal)
+      assert Enum.find(transitioned_history, &(&1.id == id)).status == to_string(unquote(outcome))
 
       assert {:ok, ^paid} = Booking.get_payment(principal, id)
       open_detail(view, id)

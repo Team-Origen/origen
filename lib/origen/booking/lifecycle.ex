@@ -37,7 +37,7 @@ defmodule Origen.Booking.Lifecycle do
 
   Staff must provide a nonblank `:reason`; patients do not need a reason and may
   cancel only their own requested or confirmed appointments strictly before the
-  start. Staff scope is agenda-based and has no patient time cutoff.
+  start. Staff scope is agenda-based and the same strict start cutoff applies.
   """
   @spec cancel(map() | InternalSession.t(), integer(), map() | keyword() | binary() | nil) ::
           {:ok, Appointment.t()} | {:error, term()}
@@ -65,8 +65,8 @@ defmodule Origen.Booking.Lifecycle do
 
   Professionals are limited to their own agenda and secretaries may operate on
   any centre agenda. The appointment row is locked and the active session is
-  revalidated before the transition. No product time window or terminal
-  correction workflow is applied.
+  revalidated before the transition. Attendance is allowed from persisted start,
+  no-show from persisted end, with no retrospective limit or terminal correction.
   """
   @spec record_attendance(
           map() | InternalSession.t(),
@@ -125,7 +125,7 @@ defmodule Origen.Booking.Lifecycle do
 
         authorize_scope!(actor, appointment)
         ensure_cancellable!(appointment)
-        ensure_patient_time!(actor, appointment, now)
+        ensure_cancellation_time!(actor, appointment, now)
 
         attrs = %{
           status: "cancelled",
@@ -153,6 +153,17 @@ defmodule Origen.Booking.Lifecycle do
       appointment = lock_appointment!(appointment_id)
       authorize_scope!(actor, appointment)
       ensure_attendance_allowed!(appointment)
+
+      now =
+        case resolve_now(options) do
+          {:ok, value} -> value
+          {:error, reason} -> Repo.rollback(reason)
+        end
+
+      threshold = if outcome == :attended, do: appointment.start_time, else: appointment.end_time
+
+      if DateTime.compare(now, threshold) == :lt,
+        do: Repo.rollback(:attendance_not_allowed)
 
       updated =
         appointment
@@ -219,13 +230,16 @@ defmodule Origen.Booking.Lifecycle do
 
   defp ensure_cancellable!(_appointment), do: Repo.rollback(:invalid_status_transition)
 
-  defp ensure_patient_time!(%{role: :patient}, appointment, now) do
-    if DateTime.compare(appointment.start_time, now) == :gt,
-      do: :ok,
-      else: Repo.rollback(:patient_cancellation_not_allowed)
-  end
+  defp ensure_cancellation_time!(actor, appointment, now) do
+    if DateTime.compare(now, appointment.start_time) != :lt do
+      error =
+        if actor.role == :patient,
+          do: :patient_cancellation_not_allowed,
+          else: :cancellation_not_allowed
 
-  defp ensure_patient_time!(_actor, _appointment, _now), do: :ok
+      Repo.rollback(error)
+    end
+  end
 
   defp normalize_attendance_outcome(outcome) when outcome in @attendance_outcomes,
     do: {:ok, outcome}

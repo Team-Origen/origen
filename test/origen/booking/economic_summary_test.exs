@@ -31,11 +31,22 @@ defmodule Origen.Booking.EconomicSummaryTest do
     assert {:ok, _} = Booking.record_payment(professional, paid_cancelled.id, :cash)
 
     assert {:ok, _} =
-             Booking.cancel_appointment(professional, paid_cancelled.id, reason: "Cambio")
+             Booking.cancel_appointment(professional, paid_cancelled.id,
+               reason: "Cambio",
+               now: DateTime.add(paid_cancelled.start_time, -1, :second)
+             )
 
     assert {:ok, _} = Booking.record_payment(professional, paid_no_show.id, :transfer)
-    assert {:ok, _} = Booking.record_attendance(professional, paid_no_show.id, :no_show)
-    assert {:ok, _} = Booking.record_attendance(professional, pending_attended.id, :attended)
+
+    assert {:ok, _} =
+             Booking.record_attendance(professional, paid_no_show.id, :no_show,
+               now: paid_no_show.end_time
+             )
+
+    assert {:ok, _} =
+             Booking.record_attendance(professional, pending_attended.id, :attended,
+               now: pending_attended.start_time
+             )
 
     assert {:ok, summary} = Booking.economic_summary(professional, f.professional_id, @month)
     assert Decimal.equal?(summary.paid, Decimal.new("25000"))
@@ -205,9 +216,15 @@ defmodule Origen.Booking.EconomicSummaryTest do
 
       if transition == :cancelled do
         assert {:ok, _} =
-                 Booking.cancel_appointment(professional, appointment.id, reason: "Cambio")
+                 Booking.cancel_appointment(professional, appointment.id,
+                   reason: "Cambio",
+                   now: DateTime.add(appointment.start_time, -1, :second)
+                 )
       else
-        assert {:ok, _} = Booking.record_attendance(professional, appointment.id, :no_show)
+        assert {:ok, _} =
+                 Booking.record_attendance(professional, appointment.id, :no_show,
+                   now: appointment.end_time
+                 )
       end
 
       assert {:ok, paid} = Booking.economic_summary(professional, f.professional_id, @month)
