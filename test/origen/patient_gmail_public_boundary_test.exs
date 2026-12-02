@@ -222,4 +222,61 @@ defmodule Origen.PatientGmailPublicBoundaryTest do
       Req.Test.verify!(__MODULE__)
     end
   end
+
+  # S11/S12: runtime validation without boot, live credentials or application-config mutation.
+  test "public validation and production config errors are sanitized; dev and test remain offline",
+       ctx do
+    for field <- [:client_id, :client_secret, :refresh_token] do
+      assert_raise ArgumentError, "patient Gmail OAuth credentials are required", fn ->
+        Mailer.deliver(ctx.email, Keyword.put(ctx.config, field, " "))
+      end
+    end
+
+    vars =
+      ~w(DATABASE_URL SECRET_KEY_BASE PHX_HOST RENDER_EXTERNAL_HOSTNAME ORIGEN_PATIENT_GMAIL_CLIENT_ID ORIGEN_PATIENT_GMAIL_CLIENT_SECRET ORIGEN_PATIENT_GMAIL_REFRESH_TOKEN ORIGEN_PATIENT_EMAIL_FROM ORIGEN_ACADEMIC_PATIENT_ACCESS_ENABLED)
+
+    previous = Map.new(vars, &{&1, System.get_env(&1)})
+
+    on_exit(fn ->
+      Enum.each(previous, fn {key, value} ->
+        if value, do: System.put_env(key, value), else: System.delete_env(key)
+      end)
+    end)
+
+    System.put_env(%{
+      "DATABASE_URL" => "ecto://fake:fake@localhost/unused",
+      "SECRET_KEY_BASE" => String.duplicate("k", 64),
+      "PHX_HOST" => "origen.org",
+      "ORIGEN_PATIENT_EMAIL_FROM" => "sender@origen.org",
+      "ORIGEN_PATIENT_GMAIL_CLIENT_ID" => "own-client",
+      "ORIGEN_PATIENT_GMAIL_CLIENT_SECRET" => "own-secret",
+      "ORIGEN_PATIENT_GMAIL_REFRESH_TOKEN" => "own-refresh"
+    })
+
+    for academic <- ["false", "true"] do
+      System.put_env("ORIGEN_ACADEMIC_PATIENT_ACCESS_ENABLED", academic)
+      cfg = Config.Reader.read!("config/runtime.exs", env: :prod)[:origen]
+      assert cfg[Mailer][:adapter] == GmailAdapter
+      assert cfg[Mailer][:refresh_token] == "own-refresh"
+      refute Keyword.has_key?(cfg, Origen.Mailer)
+    end
+
+    for key <-
+          ~w(ORIGEN_PATIENT_GMAIL_CLIENT_ID ORIGEN_PATIENT_GMAIL_CLIENT_SECRET ORIGEN_PATIENT_GMAIL_REFRESH_TOKEN) do
+      value = System.fetch_env!(key)
+      System.put_env(key, " ")
+
+      assert_raise RuntimeError, "#{key} is required for patient email delivery", fn ->
+        Config.Reader.read!("config/runtime.exs", env: :prod)
+      end
+
+      System.put_env(key, value)
+    end
+
+    for env <- [:dev, :test] do
+      cfg = Config.Reader.read!("config/runtime.exs", env: env)[:origen]
+      refute Keyword.has_key?(cfg, Mailer)
+      refute Keyword.has_key?(cfg, Origen.Mailer)
+    end
+  end
 end

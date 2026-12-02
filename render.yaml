@@ -35,6 +35,15 @@ services:
       # Never rotate it by hand: existing seeds would become unreadable.
       - key: ORIGEN_TOTP_KEY
         sync: false
+      # Gmail OAuth for patient access only; supply through Render secrets.
+      - key: ORIGEN_PATIENT_GMAIL_CLIENT_ID
+        sync: false
+      - key: ORIGEN_PATIENT_GMAIL_CLIENT_SECRET
+        sync: false
+      - key: ORIGEN_PATIENT_GMAIL_REFRESH_TOKEN
+        sync: false
+      - key: ORIGEN_PATIENT_EMAIL_FROM
+        sync: false
       # Signs activation tokens. At least 32 bytes; Render generates 44.
       - key: ORIGEN_VERIFIER_KEY
         generateValue: true
