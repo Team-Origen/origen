@@ -20,7 +20,9 @@ defmodule OrigenWeb.InternalSessionController do
            Accounts.authenticate_internal_account(
              Map.get(params, "identifier"),
              Map.get(params, "password"),
-             Map.get(params, "totp_code"),
+             # A missing code is treated as an empty one so the failure is audited
+             # against the account instead of falling into the opaque catch-all.
+             Map.get(params, "totp_code", ""),
              []
            ) do
       conn

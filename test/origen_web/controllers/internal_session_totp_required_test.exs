@@ -56,7 +56,6 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
   for role <- [:administrator, :professional, :secretary] do
     test "POST /login rejects a #{role} with a password but no TOTP code", %{conn: conn} do
       account = create_activated_account(unquote(role))
-      failures_before = failed_login_count()
 
       conn =
         post(conn, https("/login"), %{
@@ -67,7 +66,7 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
       assert html_response(conn, 422) =~ "Sign-in details are invalid"
       assert get_session(conn, @session_key) == nil
       assert session_count(account.id) == 0
-      assert failed_login_count() == failures_before + 1
+      assert last_login_audit(account.id) == ["internal_login", "failed"]
     end
 
     test "POST /login rejects a #{role} with an empty or wrong TOTP code", %{conn: conn} do
@@ -174,15 +173,17 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
     %{id: id, email: email, password: password, seed: seed}
   end
 
+  # A six-digit code that is valid in none of the previous, current or next periods,
+  # so the test never depends on chance or on the validator's drift window.
   defp wrong_code(seed) do
-    valid = NimbleTOTP.verification_code(seed)
+    now = System.os_time(:second)
 
-    valid
-    |> String.to_integer()
-    |> Kernel.+(1)
-    |> rem(1_000_000)
-    |> Integer.to_string()
-    |> String.pad_leading(6, "0")
+    nearby =
+      for offset <- [-30, 0, 30], do: NimbleTOTP.verification_code(seed, time: now + offset)
+
+    0..999_999
+    |> Stream.map(&(&1 |> Integer.to_string() |> String.pad_leading(6, "0")))
+    |> Enum.find(&(&1 not in nearby))
   end
 
   defp session_count(account_id) do
@@ -195,13 +196,14 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
     count
   end
 
-  defp failed_login_count do
-    %{rows: [[count]]} =
+  defp last_login_audit(account_id) do
+    %{rows: rows} =
       Repo.query!(
-        "SELECT count(*) FROM audit_events WHERE event = 'internal_login' AND result = 'failed'"
+        "SELECT event, result FROM audit_events WHERE event = 'internal_login' AND entity_ref = $1 ORDER BY id DESC LIMIT 1",
+        [to_string(account_id)]
       )
 
-    count
+    List.first(rows)
   end
 
   defp https(path), do: "https://www.example.com" <> path
