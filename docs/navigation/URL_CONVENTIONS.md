@@ -52,6 +52,8 @@ No se define una sección independiente de pagos del Paciente: la beta permite c
 | --- | --- | --- |
 | `/profesional/agenda` | `/profesional/agenda` | Conservar, incluido `?date=AAAA-MM-DD`. |
 | `/profesional/agenda/crear` | `/profesional/agenda/crear` | Conservar el recorrido real de reserva. El modo demo opcional no convierte esta ruta en un borrador exclusivo. |
+| Bloque dentro de `/profesional/agenda` | `/profesional/agenda/historial` | #536: pantalla accesible desde «Historial», limitada al Profesional autenticado. No usa `date` ni agrega filtros. |
+| Sin ruta actual (#529) | `/profesional/pacientes` y `/profesional/pacientes/:id` | Listado de pacientes relacionados y detalle autorizado. La entrada Pacientes se habilita junto al listado funcional; no reemplaza `/profesional/agenda/crear`. |
 | Sin ruta actual (#472) | `/profesional/solicitudes` | Listado general de solicitudes pendientes del Profesional autenticado, reutilizando tarjetas y acciones; orden por fecha/hora ascendente y fecha/hora visible. Sin filtro diario ni controles de fecha; un `date` heredado no limita el listado. Agenda conserva su propio `?date=AAAA-MM-DD`. |
 | `/configuracion/profesional` | `/profesional/ajustes` | Migrar sin dividir las configuraciones actuales en nuevas pantallas. |
 | `/configuracion/profesional/perfil` | `/profesional/ajustes/perfil` | Migrar; Mi perfil continúa dentro de Ajustes. |
@@ -63,8 +65,10 @@ Aceptar solicitudes, cancelar, marcar asistencia y registrar o corregir pagos no
 
 | URL actual | Destino | Tratamiento |
 | --- | --- | --- |
-| `/secretaria/pacientes` | `/secretaria/pacientes` | Conservar búsqueda, registro y operaciones asistidas existentes. |
-| Sin ruta actual | `/secretaria/agenda` | Ubicación prevista para operar agendas según la beta. Selección de Profesional y recorrido pendientes del diseño de esa pantalla. |
+| `/secretaria/pacientes` | `/secretaria/pacientes` | Conservar búsqueda, registro y operaciones asistidas existentes; #529 agrega el listado autorizado en el mismo destino. |
+| Sin ruta actual (#529) | `/secretaria/pacientes/:id` | Detalle autorizado con las operaciones existentes de correo. `:id` es la clave opaca de perfil, nunca el DNI. |
+| `/secretaria/agenda` | `/secretaria/agenda` | Conservar la agenda diaria del centro y el selector de fecha en el estado de la pantalla. |
+| Bloque dentro de `/secretaria/agenda` | `/secretaria/agenda/historial` | #536: pantalla accesible desde «Historial», limitada a Secretaría. Conserva el alcance del centro y no agrega filtros. |
 | Sin ruta actual | `/secretaria/resumen-economico` | Ubicación prevista para #288: un Profesional por vez. |
 
 No se exige `/secretaria/agenda/crear`: antes de agregarla debe acordarse su relación con la reserva asistida existente en Pacientes. No duplicar el flujo. No se define acceso de Secretaría a ajustes profesionales.

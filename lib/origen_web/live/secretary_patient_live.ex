@@ -14,9 +14,8 @@ defmodule OrigenWeb.SecretaryPatientLive do
 
   alias Ecto.Changeset
   alias Origen.Appointments.AssistedBooking
-  alias Origen.PatientAccess
   alias Origen.Patients
-  alias Origen.Patients.Persona
+  alias Origen.Patients.{PatientManagement, Persona}
 
   @doc_options [
     {"DNI", "dni"},
@@ -24,9 +23,6 @@ defmodule OrigenWeb.SecretaryPatientLive do
     {"Cédula / Tarjeta de Identidad", "identity_card"},
     {"Otro", "other"}
   ]
-
-  @link_access_types %{email: :string}
-  @replace_access_types %{new_email: :string, reason: :string}
 
   @gender_options [
     {"Femenino", "femenino"},
@@ -62,37 +58,42 @@ defmodule OrigenWeb.SecretaryPatientLive do
   @impl true
   def mount(_params, _session, socket) do
     if socket.assigns.current_role == :secretary do
-      {:ok,
-       socket
-       |> assign(:secretary_identity, secretary_identity(socket.assigns.current_internal_session))
-       |> assign(:page_title, "Pacientes")
-       |> assign(:doc_options, @doc_options)
-       |> assign(:gender_options, @gender_options)
-       |> assign(:search_form, to_form(search_changeset(%{}), as: :search))
-       |> assign(:search_result, nil)
-       |> assign(:registration_form, nil)
-       |> assign(:registration_document, nil)
-       |> assign(:registration_identity, nil)
-       |> assign(:registered_identity, nil)
-       |> assign(:registration_outcome, nil)
-       |> assign(:registration_access, nil)
-       |> assign(:registration_error, false)
-       |> assign(:assisted_booking_active, false)
-       |> assign(:booking_professionals, [])
-       |> assign(:selected_prof_id, nil)
-       |> assign(:booking_consultation_types, [])
-       |> assign(:selected_consultation_type_id, nil)
-       |> assign(:booking_date, Date.utc_today())
-       |> assign(:booking_slots, [])
-       |> assign(:selected_prof_approval_mode, :automatic)
-       |> assign(:selected_slot_time, nil)
-       |> assign(:booking_success, nil)
-       |> assign(:booking_error, nil)
-       |> assign(:access_action, nil)
-       |> assign(:access_form, nil)
-       |> assign(:access_error, nil)
-       |> assign(:access_feedback, nil)
-       |> assign(:access_url, nil)}
+      case PatientManagement.list(socket.assigns.current_internal_session) do
+        {:ok, patient_list} ->
+          {:ok,
+           socket
+           |> assign(
+             :secretary_identity,
+             secretary_identity(socket.assigns.current_internal_session)
+           )
+           |> assign(:page_title, "Pacientes")
+           |> assign(:doc_options, @doc_options)
+           |> assign(:gender_options, @gender_options)
+           |> assign(:patient_list, patient_list)
+           |> assign(:search_form, to_form(search_changeset(%{}), as: :search))
+           |> assign(:search_result, nil)
+           |> assign(:registration_form, nil)
+           |> assign(:registration_document, nil)
+           |> assign(:registration_identity, nil)
+           |> assign(:registered_identity, nil)
+           |> assign(:registration_outcome, nil)
+           |> assign(:registration_access, nil)
+           |> assign(:registration_error, false)
+           |> assign(:assisted_booking_active, false)
+           |> assign(:booking_professionals, [])
+           |> assign(:selected_prof_id, nil)
+           |> assign(:booking_consultation_types, [])
+           |> assign(:selected_consultation_type_id, nil)
+           |> assign(:booking_date, Date.utc_today())
+           |> assign(:booking_slots, [])
+           |> assign(:selected_prof_approval_mode, :automatic)
+           |> assign(:selected_slot_time, nil)
+           |> assign(:booking_success, nil)
+           |> assign(:booking_error, nil)}
+
+        {:error, :unauthorized} ->
+          {:ok, redirect(socket, to: "/")}
+      end
     else
       {:ok, redirect(socket, to: "/")}
     end
@@ -114,54 +115,59 @@ defmodule OrigenWeb.SecretaryPatientLive do
     changeset = search_changeset(params)
 
     if changeset.valid? do
-      doc_type = Changeset.get_field(changeset, :document_type)
-      doc_num = Changeset.get_field(changeset, :document_number)
-
-      case Patients.search_persona_by_document(
-             doc_type,
-             doc_num,
-             socket.assigns.current_internal_session.account_id
-           ) do
-        {:error, :unauthorized} ->
+      case reload_patient_list(socket) do
+        {:error, socket} ->
           {:noreply,
            socket
            |> put_flash(:error, "No tienes autorización para buscar pacientes.")
            |> redirect(to: "/")}
 
-        {:ok, nil} ->
-          registration_params = %{
-            "document_type" => doc_type,
-            "document_number" => doc_num
-          }
+        {:ok, socket} ->
+          doc_type = Changeset.get_field(changeset, :document_type)
+          doc_num = Changeset.get_field(changeset, :document_number)
 
-          {:noreply,
-           socket
-           |> assign(:search_result, :not_found)
-           |> assign(:registration_identity, {doc_type, doc_num})
-           |> assign(:registered_identity, nil)
-           |> assign(
-             :registration_form,
-             to_form(register_changeset(registration_params), as: :registration)
-           )
-           |> assign(:registration_document, "#{doc_label(doc_type)} #{doc_num}")
-           |> assign(:registration_outcome, nil)
-           |> assign(:registration_access, nil)
-           |> assign(:registration_error, false)}
+          case Patients.search_persona_by_document(
+                 doc_type,
+                 doc_num,
+                 socket.assigns.current_internal_session.account_id
+               ) do
+            {:error, :unauthorized} ->
+              {:noreply,
+               socket
+               |> put_flash(:error, "No tienes autorización para buscar pacientes.")
+               |> redirect(to: "/")}
 
-        {:ok, %{persona: persona, profile: profile}} ->
-          {:noreply,
-           socket
-           |> assign(:search_result, %{persona: persona, profile: profile})
-           |> assign(:registered_identity, nil)
-           |> assign(:registration_form, nil)
-           |> assign(:registration_document, nil)
-           |> assign(:registration_outcome, nil)
-           |> assign(:registration_access, nil)
-           |> assign(:registration_error, false)
-           |> assign(:access_action, nil)
-           |> assign(:access_form, nil)
-           |> assign(:access_error, nil)
-           |> assign(:access_feedback, nil)}
+            {:ok, nil} ->
+              registration_params = %{
+                "document_type" => doc_type,
+                "document_number" => doc_num
+              }
+
+              {:noreply,
+               socket
+               |> assign(:search_result, :not_found)
+               |> assign(:registration_identity, {doc_type, doc_num})
+               |> assign(:registered_identity, nil)
+               |> assign(
+                 :registration_form,
+                 to_form(register_changeset(registration_params), as: :registration)
+               )
+               |> assign(:registration_document, "#{doc_label(doc_type)} #{doc_num}")
+               |> assign(:registration_outcome, nil)
+               |> assign(:registration_access, nil)
+               |> assign(:registration_error, false)}
+
+            {:ok, %{persona: persona, profile: profile}} ->
+              {:noreply,
+               socket
+               |> assign(:search_result, %{persona: persona, profile: profile})
+               |> assign(:registered_identity, nil)
+               |> assign(:registration_form, nil)
+               |> assign(:registration_document, nil)
+               |> assign(:registration_outcome, nil)
+               |> assign(:registration_access, nil)
+               |> assign(:registration_error, false)}
+          end
       end
     else
       {:noreply, assign(socket, :search_form, to_form(changeset, as: :search))}
@@ -367,178 +373,9 @@ defmodule OrigenWeb.SecretaryPatientLive do
      |> assign(:booking_error, nil)}
   end
 
-  @impl true
-  def handle_event("open_link_access", _params, socket) do
-    {:noreply,
-     socket
-     |> assign(:registration_outcome, nil)
-     |> assign(:registration_access, nil)
-     |> assign(:access_action, :link)
-     |> assign(:access_form, to_form(link_access_changeset(%{}), as: :access))
-     |> assign(:access_error, nil)
-     |> assign(:access_feedback, nil)
-     |> assign(:access_url, nil)}
-  end
-
-  @impl true
-  def handle_event("open_replace_access", _params, socket) do
-    {:noreply,
-     socket
-     |> assign(:registration_outcome, nil)
-     |> assign(:registration_access, nil)
-     |> assign(:access_action, :replace)
-     |> assign(:access_form, to_form(replace_access_changeset(%{}), as: :access))
-     |> assign(:access_error, nil)
-     |> assign(:access_feedback, nil)
-     |> assign(:access_url, nil)}
-  end
-
-  @impl true
-  def handle_event("cancel_access_action", _params, socket) do
-    {:noreply,
-     socket
-     |> assign(:access_action, nil)
-     |> assign(:access_form, nil)
-     |> assign(:access_error, nil)
-     |> assign(:access_url, nil)}
-  end
-
-  @impl true
-  def handle_event("validate_link_access", %{"access" => params}, socket) do
-    changeset =
-      params
-      |> link_access_changeset()
-      |> Map.put(:action, :validate)
-
-    {:noreply, assign(socket, :access_form, to_form(changeset, as: :access))}
-  end
-
-  @impl true
-  def handle_event("validate_replace_access", %{"access" => params}, socket) do
-    changeset =
-      params
-      |> replace_access_changeset()
-      |> Map.put(:action, :validate)
-
-    {:noreply, assign(socket, :access_form, to_form(changeset, as: :access))}
-  end
-
-  @impl true
-  def handle_event("submit_link_access", %{"access" => params}, socket) do
-    socket = assign(socket, :access_url, nil)
-    profile = socket.assigns.search_result.profile
-    account_id = socket.assigns.current_internal_session.account_id
-    email = Map.get(params, "email", "")
-
-    case Patients.link_patient_access_email(profile.id, email, account_id,
-           mailer: access_mailer()
-         ) do
-      {:ok, %{patient_profile: updated_profile, access_url: access_url, delivery: delivery}} ->
-        search_result = %{socket.assigns.search_result | profile: updated_profile}
-
-        {:noreply,
-         socket
-         |> assign(:search_result, search_result)
-         |> assign(:access_action, nil)
-         |> assign(:access_form, nil)
-         |> assign(:access_error, nil)
-         |> assign(:access_url, access_url)
-         |> assign(
-           :access_feedback,
-           access_delivery_feedback(
-             "Correo de acceso vinculado exitosamente.",
-             "Se ha enviado el enlace de comprobación de posesión.",
-             delivery
-           )
-         )}
-
-      {:error, :email_already_in_use} ->
-        {:noreply,
-         assign(
-           socket,
-           :access_error,
-           "Este correo ya está registrado por otra cuenta de paciente."
-         )}
-
-      {:error, :invalid_email} ->
-        {:noreply, assign(socket, :access_error, "El formato del correo es inválido.")}
-
-      {:error, :already_has_access_email} ->
-        {:noreply,
-         assign(socket, :access_error, "El paciente ya posee un correo de acceso vinculado.")}
-
-      {:error, :unauthorized} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "No tienes autorización para vincular correos de acceso.")
-         |> redirect(to: "/")}
-
-      {:error, _other} ->
-        {:noreply,
-         assign(socket, :access_error, "No se pudo vincular el correo. Verifique los datos.")}
-    end
-  end
-
-  @impl true
-  def handle_event("submit_replace_access", %{"access" => params}, socket) do
-    socket = assign(socket, :access_url, nil)
-    profile = socket.assigns.search_result.profile
-    account_id = socket.assigns.current_internal_session.account_id
-    new_email = Map.get(params, "new_email", "")
-    reason = Map.get(params, "reason", "")
-
-    case Patients.replace_patient_access_email(profile.id, new_email, account_id, reason,
-           mailer: access_mailer()
-         ) do
-      {:ok, %{patient_profile: updated_profile, access_url: access_url, delivery: delivery}} ->
-        search_result = %{socket.assigns.search_result | profile: updated_profile}
-
-        {:noreply,
-         socket
-         |> assign(:search_result, search_result)
-         |> assign(:access_action, nil)
-         |> assign(:access_form, nil)
-         |> assign(:access_error, nil)
-         |> assign(:access_url, access_url)
-         |> assign(
-           :access_feedback,
-           access_delivery_feedback(
-             "Correo de acceso reemplazado exitosamente. Se invalidaron los accesos y enlaces anteriores.",
-             "Se envió el enlace de comprobación al nuevo correo.",
-             delivery
-           )
-         )}
-
-      {:error, :reason_required} ->
-        {:noreply,
-         assign(socket, :access_error, "Debe ingresar un motivo para el reemplazo del correo.")}
-
-      {:error, :same_email} ->
-        {:noreply,
-         assign(socket, :access_error, "El nuevo correo no puede ser igual al correo actual.")}
-
-      {:error, :email_already_in_use} ->
-        {:noreply,
-         assign(
-           socket,
-           :access_error,
-           "Este correo ya está registrado por otra cuenta de paciente."
-         )}
-
-      {:error, :invalid_email} ->
-        {:noreply, assign(socket, :access_error, "El formato del correo es inválido.")}
-
-      {:error, :unauthorized} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "No tienes autorización para reemplazar correos de acceso.")
-         |> redirect(to: "/")}
-
-      {:error, _other} ->
-        {:noreply,
-         assign(socket, :access_error, "No se pudo reemplazar el correo. Verifique los datos.")}
-    end
-  end
+  # Ignore stale or forged events from the relocated access-maintenance flow.
+  # In particular, an old client must not turn an unknown event into a write.
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp registration_matches_search?(socket, params) do
     socket.assigns.search_result == :not_found and
@@ -547,7 +384,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
   end
 
   # Set only by a successful register and reset by every search, so later
-  # summary actions (booking, access) do not make a stale event wipe the view.
+  # summary actions (booking) do not make a stale event wipe the view.
   defp already_registered?(socket, params) do
     socket.assigns.registered_identity != nil and
       socket.assigns.registered_identity ==
@@ -575,11 +412,6 @@ defmodule OrigenWeb.SecretaryPatientLive do
     |> assign(:selected_slot_time, nil)
     |> assign(:booking_success, nil)
     |> assign(:booking_error, nil)
-    |> assign(:access_action, nil)
-    |> assign(:access_form, nil)
-    |> assign(:access_error, nil)
-    |> assign(:access_feedback, nil)
-    |> assign(:access_url, nil)
   end
 
   defp register_patient(socket, params) do
@@ -589,25 +421,18 @@ defmodule OrigenWeb.SecretaryPatientLive do
       case Patients.register_absent_patient_with_access(
              params,
              socket.assigns.current_internal_session.account_id,
-             mailer: access_mailer()
+             mailer: OrigenWeb.AccessMailer.mailer()
            ) do
-        {:ok,
-         %{
-           persona: persona,
-           profile: profile,
-           outcome: outcome,
-           access: access,
-           access_url: access_url
-         }} ->
+        {:ok, %{persona: persona, profile: profile, outcome: outcome, access: access}} ->
           {:noreply,
            socket
+           |> refresh_patient_list()
            |> assign(:search_result, %{persona: persona, profile: profile})
            |> assign(:registered_identity, socket.assigns.registration_identity)
            |> assign(:registration_form, nil)
            |> assign(:registration_document, nil)
            |> assign(:registration_outcome, outcome)
            |> assign(:registration_access, registration_access(access, profile))
-           |> assign(:access_url, access_url)
            |> assign(:registration_error, false)}
 
         {:error, :invalid_access_email} ->
@@ -714,28 +539,6 @@ defmodule OrigenWeb.SecretaryPatientLive do
     end
   end
 
-  defp link_access_changeset(params) do
-    {%{}, @link_access_types}
-    |> Changeset.cast(params, [:email])
-    |> Changeset.validate_required([:email], message: "El correo es obligatorio")
-    |> Changeset.validate_format(
-      :email,
-      ~r/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/,
-      message: "Debe ser un correo electrónico válido"
-    )
-  end
-
-  defp replace_access_changeset(params) do
-    {%{}, @replace_access_types}
-    |> Changeset.cast(params, [:new_email, :reason])
-    |> Changeset.validate_required([:new_email, :reason], message: "Este campo es obligatorio")
-    |> Changeset.validate_format(
-      :new_email,
-      ~r/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/,
-      message: "Debe ser un correo electrónico válido"
-    )
-  end
-
   defp validate_optional_email(changeset) do
     case Changeset.get_change(changeset, :email) do
       nil ->
@@ -833,27 +636,8 @@ defmodule OrigenWeb.SecretaryPatientLive do
   defp profile_state_label("pending_secretary_review"), do: "Pendiente de revisión de Secretaría"
   defp profile_state_label(state), do: state
 
-  defp access_status_label(:unlinked), do: "Sin acceso"
-  defp access_status_label(:pending_verification), do: "Pendiente de verificación"
-  defp access_status_label(:verified), do: "Acceso verificado"
-
-  defp access_status_badge_color(:unlinked), do: "gray"
-  defp access_status_badge_color(:pending_verification), do: "warning"
-  defp access_status_badge_color(:verified), do: "success"
-
   defp outcome_feedback(:created), do: "Persona registrada correctamente."
-
   defp outcome_feedback(:reused), do: "La persona ya estaba registrada y fue reutilizada."
-
-  # Test-only seam: lets LiveView tests inject a failing provider into the
-  # registration, link and replace flows. Other
-  # builds never read the setting, so a stray config cannot swap the mailer.
-  if Application.compile_env(:origen, :env) == :test do
-    defp access_mailer,
-      do: Application.get_env(:origen, :secretary_access_mailer, Origen.Mailer)
-  else
-    defp access_mailer, do: Origen.Mailer
-  end
 
   # Registration and access delivery are reported separately (Issue #562):
   # provider acceptance is not proof of receipt, and a failed or skipped send
@@ -881,39 +665,39 @@ defmodule OrigenWeb.SecretaryPatientLive do
   defp registration_access({:not_linked, :email_already_in_use}, _profile) do
     {:warning,
      "El correo de acceso ya pertenece a otro paciente, así que no se vinculó ni se envió ningún enlace. " <>
-       "Podés vincular otro correo desde este resumen."}
+       "Podés vincular otro correo desde la ficha del paciente."}
   end
 
   defp registration_access({:not_linked, _reason}, _profile) do
     {:warning,
      "No se pudo vincular el correo de acceso ni enviar el enlace. " <>
-       "Podés intentarlo de nuevo desde este resumen; no hace falta repetir el alta."}
+       "Podés intentarlo de nuevo desde la ficha del paciente; no hace falta repetir el alta."}
   end
-
-  # The email change is committed before the link is issued, so the feedback
-  # only claims a sent link when the provider accepted it (Issue #562).
-  defp access_delivery_feedback(changed, sent, :accepted), do: changed <> " " <> sent
-
-  defp access_delivery_feedback(changed, _sent, :failed) do
-    {:warning,
-     changed <>
-       " No se pudo enviar el enlace de comprobación; el paciente puede pedir uno nuevo desde el ingreso de pacientes."}
-  end
-
-  defp access_delivery_feedback(changed, _sent, :not_issued) do
-    {:warning,
-     changed <>
-       " Pero no se pudo generar el enlace, así que no se envió nada; el paciente puede pedir uno nuevo desde el ingreso de pacientes."}
-  end
-
-  defp access_feedback_color({:warning, _message}), do: "warning"
-  defp access_feedback_color(_message), do: "success"
-
-  defp access_feedback_text({:warning, message}), do: message
-  defp access_feedback_text(message), do: message
 
   defp registration_access_color({:info, _message}), do: "info"
   defp registration_access_color({:warning, _message}), do: "warning"
+
+  defp refresh_patient_list(socket) do
+    case reload_patient_list(socket) do
+      {:ok, socket} -> socket
+      {:error, socket} -> socket
+    end
+  end
+
+  defp reload_patient_list(socket) do
+    case PatientManagement.list(socket.assigns.current_internal_session) do
+      {:ok, patient_list} -> {:ok, assign(socket, :patient_list, patient_list)}
+      {:error, :unauthorized} -> {:error, socket}
+    end
+  end
+
+  defp authorized_patient?(patient_list, %{id: profile_id}) do
+    Enum.any?(patient_list, &(&1.id == profile_id))
+  end
+
+  defp authorized_patient?(_patient_list, _profile), do: false
+
+  defp patient_detail_path(profile_id), do: "/secretaria/pacientes/#{profile_id}"
 
   defp load_professionals do
     case AssistedBooking.list_professionals() do
@@ -1049,6 +833,56 @@ defmodule OrigenWeb.SecretaryPatientLive do
               Buscá una persona por documento para reutilizar su identidad o registrarla para una reserva asistida.
             </.text_muted>
           </header>
+
+          <section id="patient-list" aria-labelledby="patient-list-heading">
+            <.card variant="basic">
+              <.card_header>
+                <.h2 id="patient-list-heading" color_class="text-text dark:text-gray-100" no_margin>
+                  Pacientes autorizados
+                </.h2>
+              </.card_header>
+
+              <.card_content>
+                <p :if={@patient_list == []} class="text-sm text-text-muted dark:text-gray-300">
+                  No hay pacientes registrados.
+                </p>
+
+                <div :if={@patient_list != []} class="overflow-x-auto">
+                  <table class="w-full text-left text-sm" aria-label="Pacientes autorizados">
+                    <thead class="border-b border-border text-text-muted dark:text-gray-300">
+                      <tr>
+                        <th scope="col" class="px-3 py-2 font-medium">Nombre</th>
+                        <th scope="col" class="px-3 py-2 font-medium">Apellido</th>
+                        <th scope="col" class="px-3 py-2 font-medium">DNI</th>
+                        <th scope="col" class="px-3 py-2 font-medium">
+                          <span class="sr-only">Acciones</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        :for={patient <- @patient_list}
+                        id={"patient-list-row-#{patient.id}"}
+                        class="border-b border-border last:border-0"
+                      >
+                        <td class="px-3 py-3">{patient.first_name}</td>
+                        <td class="px-3 py-3">{patient.last_name}</td>
+                        <td class="px-3 py-3">{patient.document_number}</td>
+                        <td class="px-3 py-3 text-right">
+                          <.link
+                            href={patient_detail_path(patient.id)}
+                            class="text-primary underline underline-offset-4"
+                          >
+                            Ver detalle
+                          </.link>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </.card_content>
+            </.card>
+          </section>
 
           <section aria-labelledby="persona-search-heading">
             <.card variant="basic">
@@ -1298,333 +1132,16 @@ defmodule OrigenWeb.SecretaryPatientLive do
                   <dd id="patient-summary-profile-state" class="text-text dark:text-gray-200">
                     {profile_state_label(@search_result.profile && @search_result.profile.state)}
                   </dd>
-
-                  <dt class="font-medium text-text-muted dark:text-gray-300">Correo de contacto</dt>
-                  <dd id="patient-summary-email" class="text-text dark:text-gray-200">
-                    {(@search_result.profile &&
-                        (@search_result.profile.contact_email || @search_result.profile.email)) ||
-                      "No declarado"}
-                  </dd>
-
-                  <dt class="font-medium text-text-muted dark:text-gray-300">
-                    Correo de acceso personal
-                  </dt>
-                  <dd id="patient-summary-access-email" class="flex flex-wrap items-center gap-2">
-                    <span
-                      :if={@search_result.profile && @search_result.profile.email}
-                      class="font-medium text-gray-900 dark:text-gray-100"
-                    >
-                      {@search_result.profile.email}
-                    </span>
-                    <span
-                      :if={is_nil(@search_result.profile) or is_nil(@search_result.profile.email)}
-                      class="text-gray-500 dark:text-gray-400 italic"
-                    >
-                      Sin acceso web vinculado
-                    </span>
-
-                    <% access_state = PatientAccess.access_status(@search_result.profile) %>
-                    <% access_label = access_status_label(access_state) %>
-                    <% access_color = access_status_badge_color(access_state) %>
-                    <.badge
-                      :if={access_state != :verified}
-                      id="patient-summary-access-status"
-                      color={access_color}
-                      variant="soft"
-                      size="sm"
-                      dot
-                      label={access_label}
-                      role="status"
-                    />
-
-                    <.button
-                      :if={
-                        @search_result.profile && is_nil(@search_result.profile.email) &&
-                          is_nil(@access_action)
-                      }
-                      id="btn-open-link-access"
-                      color="secondary"
-                      variant="outline"
-                      size="xs"
-                      phx-click="open_link_access"
-                    >
-                      Vincular correo de acceso
-                    </.button>
-
-                    <.button
-                      :if={
-                        @search_result.profile && not is_nil(@search_result.profile.email) &&
-                          is_nil(@access_action)
-                      }
-                      id="btn-open-replace-access"
-                      color="secondary"
-                      variant="outline"
-                      size="xs"
-                      phx-click="open_replace_access"
-                    >
-                      Reemplazar correo de acceso
-                    </.button>
-                  </dd>
-
-                  <dt class="font-medium text-text-muted dark:text-gray-300">
-                    Verificación telefónica
-                  </dt>
-                  <dd id="patient-summary-phone-verified">
-                    <.badge
-                      :if={@search_result.profile && @search_result.profile.phone_verified}
-                      color="success"
-                      variant="soft"
-                      size="sm"
-                      dot
-                      label="Teléfono verificado"
-                      role="status"
-                    />
-                    <.badge
-                      :if={
-                        is_nil(@search_result.profile) or not @search_result.profile.phone_verified
-                      }
-                      color="gray"
-                      variant="soft"
-                      size="sm"
-                      dot
-                      label="Teléfono no verificado"
-                      role="status"
-                    />
-                  </dd>
                 </dl>
 
-                <.alert
-                  :if={@access_feedback}
-                  id="access-feedback"
-                  color={access_feedback_color(@access_feedback)}
-                  variant="callout"
-                  with_icon
+                <.link
+                  :if={authorized_patient?(@patient_list, @search_result.profile)}
+                  id="patient-summary-detail-link"
+                  href={patient_detail_path(@search_result.profile.id)}
+                  class="text-primary underline underline-offset-4"
                 >
-                  {access_feedback_text(@access_feedback)}
-                </.alert>
-
-                <div
-                  :if={@access_url}
-                  id="secretary-academic-access"
-                  phx-hook=".SecretaryAccessCopy"
-                  class="p-4 border border-border rounded-lg bg-surface-muted dark:bg-gray-800 dark:border-gray-700 flex flex-col gap-3"
-                  role="status"
-                >
-                  <label
-                    for="secretary-academic-access-url"
-                    class="text-sm font-medium text-text dark:text-gray-100"
-                  >
-                    Enlace de comprobación de posesión
-                  </label>
-                  <input
-                    id="secretary-academic-access-url"
-                    type="text"
-                    value={@access_url}
-                    readonly
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-describedby="secretary-academic-access-help"
-                    class="w-full min-w-0 rounded-md border border-border p-2 text-sm text-text dark:text-gray-100 focus:ring-2 focus:ring-primary"
-                  />
-                  <p
-                    id="secretary-academic-access-help"
-                    class="text-xs text-text-muted dark:text-gray-300"
-                  >
-                    Solo para pacientes ficticios en la modalidad académica. Conserva su vencimiento y uso único; no se vuelve a mostrar al recargar. No lo compartas ni lo incluyas en capturas.
-                  </p>
-                  <div class="flex flex-wrap items-center gap-3">
-                    <.button type="button" id="copy-secretary-academic-access" size="sm">
-                      Copiar enlace
-                    </.button>
-                    <.link
-                      id="secretary-academic-link"
-                      href={@access_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="text-sm text-primary underline underline-offset-4"
-                    >
-                      Abrir acceso
-                    </.link>
-                  </div>
-                  <p
-                    id="secretary-academic-copy-status"
-                    role="status"
-                    aria-live="polite"
-                    class="text-sm text-text-muted dark:text-gray-300"
-                  >
-                  </p>
-                </div>
-                <script :type={Phoenix.LiveView.ColocatedHook} name=".SecretaryAccessCopy">
-                  export default {
-                    mounted() {
-                      this.copy = async () => {
-                        const input = this.el.querySelector("#secretary-academic-access-url");
-                        const status = this.el.querySelector("#secretary-academic-copy-status");
-                        const value = input.value;
-                        try {
-                          await navigator.clipboard.writeText(value);
-                          if (input.isConnected && input.value === value) {
-                            status.textContent = "Enlace copiado.";
-                          }
-                        } catch (_) {
-                          if (input.isConnected && input.value === value) {
-                            input.focus();
-                            input.select();
-                            status.textContent = "No se pudo copiar automáticamente. Copiá el enlace seleccionado.";
-                          }
-                        }
-                      };
-                      this.el.querySelector("#copy-secretary-academic-access").addEventListener("click", this.copy);
-                    },
-                    updated() {
-                      this.el.querySelector("#secretary-academic-copy-status").textContent = "";
-                    },
-                    destroyed() {
-                      this.el.querySelector("#copy-secretary-academic-access")?.removeEventListener("click", this.copy);
-                    }
-                  }
-                </script>
-
-                <section
-                  :if={@access_action == :link}
-                  id="link-access-section"
-                  aria-labelledby="link-access-heading"
-                  class="p-4 border border-border rounded-lg bg-surface-muted dark:bg-gray-800 dark:border-gray-700 flex flex-col gap-3"
-                >
-                  <h3
-                    id="link-access-heading"
-                    class="text-sm font-semibold text-text dark:text-gray-100"
-                  >
-                    Vincular correo de acceso personal (Magic Link)
-                  </h3>
-                  <p class="text-xs text-text-muted dark:text-gray-300">
-                    Comprobá la identidad del paciente antes de vincular. Se enviará un enlace de un solo uso para verificar posesión.
-                  </p>
-
-                  <.alert
-                    :if={@access_error}
-                    id="link-access-error"
-                    color="danger"
-                    variant="callout"
-                    with_icon
-                  >
-                    {@access_error}
-                  </.alert>
-
-                  <.form
-                    for={@access_form}
-                    id="link-access-form"
-                    phx-change="validate_link_access"
-                    phx-submit="submit_link_access"
-                    class="flex flex-col gap-3"
-                  >
-                    <.field
-                      field={@access_form[:email]}
-                      type="email"
-                      label="Correo electrónico personal"
-                      placeholder="paciente@ejemplo.com"
-                      autocomplete="email"
-                      required
-                      no_margin
-                    />
-
-                    <div class="flex gap-2 justify-end">
-                      <.button
-                        type="button"
-                        id="cancel-link-access"
-                        color="gray"
-                        variant="ghost"
-                        size="sm"
-                        phx-click="cancel_access_action"
-                      >
-                        Cancelar
-                      </.button>
-                      <.button
-                        type="submit"
-                        id="submit-link-access"
-                        color="primary"
-                        size="sm"
-                      >
-                        Vincular y enviar Magic Link
-                      </.button>
-                    </div>
-                  </.form>
-                </section>
-
-                <section
-                  :if={@access_action == :replace}
-                  id="replace-access-section"
-                  aria-labelledby="replace-access-heading"
-                  class="p-4 border border-border rounded-lg bg-surface-muted dark:bg-gray-800 dark:border-gray-700 flex flex-col gap-3"
-                >
-                  <h3
-                    id="replace-access-heading"
-                    class="text-sm font-semibold text-text dark:text-gray-100"
-                  >
-                    Reemplazar correo de acceso personal
-                  </h3>
-                  <p class="text-xs text-text-muted dark:text-gray-300">
-                    El reemplazo invalidará inmediatamente los enlaces y sesiones web anteriores del paciente. Se requiere motivo justificado.
-                  </p>
-
-                  <.alert
-                    :if={@access_error}
-                    id="replace-access-error"
-                    color="danger"
-                    variant="callout"
-                    with_icon
-                  >
-                    {@access_error}
-                  </.alert>
-
-                  <.form
-                    for={@access_form}
-                    id="replace-access-form"
-                    phx-change="validate_replace_access"
-                    phx-submit="submit_replace_access"
-                    class="flex flex-col gap-3"
-                  >
-                    <.field
-                      field={@access_form[:new_email]}
-                      type="email"
-                      label="Nuevo correo electrónico personal"
-                      placeholder="nuevo.paciente@ejemplo.com"
-                      autocomplete="email"
-                      required
-                      no_margin
-                    />
-
-                    <.field
-                      field={@access_form[:reason]}
-                      type="text"
-                      label="Motivo del reemplazo (obligatorio)"
-                      placeholder="Ej: Solicitud presencial por cambio de casilla"
-                      required
-                      no_margin
-                    />
-
-                    <div class="flex gap-2 justify-end">
-                      <.button
-                        type="button"
-                        id="cancel-replace-access"
-                        color="gray"
-                        variant="ghost"
-                        size="sm"
-                        phx-click="cancel_access_action"
-                      >
-                        Cancelar
-                      </.button>
-                      <.button
-                        type="submit"
-                        id="submit-replace-access"
-                        color="primary"
-                        size="sm"
-                      >
-                        Confirmar reemplazo y enviar Magic Link
-                      </.button>
-                    </div>
-                  </.form>
-                </section>
+                  Ver detalle autorizado
+                </.link>
 
                 <div :if={@current_role == :secretary} class="flex flex-wrap gap-2">
                   <.button

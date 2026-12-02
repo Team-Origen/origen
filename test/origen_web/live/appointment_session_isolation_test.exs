@@ -73,11 +73,26 @@ defmodule OrigenWeb.AppointmentSessionIsolationTest do
     {:ok, remounted_patient, patient_html} = live(patient_conn, "/paciente/turnos")
     {:ok, _remounted_secretary, secretary_html} = live(secretary_conn, "/secretaria/agenda")
 
-    assert professional_html =~ "Asistió"
+    assert professional_html =~ "Agenda Diaria"
+    assert render(remounted_professional) =~ "Agenda Diaria"
     assert patient_html =~ "Asistió"
-    assert secretary_html =~ "Asistió"
-    assert render(remounted_professional) =~ "Asistió"
+    assert secretary_html =~ "Agenda del centro"
     assert render(remounted_patient) =~ "Asistió"
+
+    {:ok, professional_history, _html} = live(professional_conn, "/profesional/agenda/historial")
+    {:ok, secretary_history, _html} = live(secretary_conn, "/secretaria/agenda/historial")
+
+    assert has_element?(
+             professional_history,
+             "#professional-history-appointment-#{appointment.id}",
+             "Asistió"
+           )
+
+    assert has_element?(
+             secretary_history,
+             "#secretary-history-appointment-#{appointment.id}",
+             "Asistió"
+           )
 
     assert {:ok, _} = Sessions.fetch_session(professional.token)
     assert {:ok, _} = Sessions.fetch_session(secretary.token)

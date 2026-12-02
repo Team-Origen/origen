@@ -39,22 +39,13 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
     secretary_account = insert_active_internal_account!(:secretary)
     conn = build_conn() |> log_in_internal_account(secretary_account)
 
-    {:ok, %{persona: persona, profile: profile}} =
+    {:ok, %{profile: profile}} =
       Patients.register_absent_patient(@patient_attrs, secretary_account.id)
 
-    %{conn: conn, persona: persona, profile: profile, secretary_account: secretary_account}
+    %{conn: conn, profile: profile, secretary_account: secretary_account}
   end
 
-  defp search_patient(view, persona) do
-    view
-    |> form("#persona-search-form",
-      search: %{
-        "document_type" => persona.document_type,
-        "document_number" => persona.document_number
-      }
-    )
-    |> render_submit()
-  end
+  defp detail_path(profile), do: "#{@path}/#{profile.id}"
 
   defp submit_link(view, email) do
     view
@@ -63,9 +54,8 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
   end
 
   test "link success with academic mode shows transient copy/open result and keeps email delivery",
-       %{conn: conn, persona: persona} do
-    {:ok, view, _html} = live(conn, @path)
-    search_patient(view, persona)
+       %{conn: conn, profile: profile} do
+    {:ok, view, _html} = live(conn, detail_path(profile))
     view |> element("#btn-open-link-access") |> render_click()
 
     submit_link(view, "ramiro.suarez@example.test")
@@ -92,15 +82,14 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
   end
 
   test "link success without academic mode keeps the current feedback with no link block",
-       %{conn: conn, persona: persona} do
+       %{conn: conn, profile: profile} do
     Application.put_env(:origen, :academic_patient_access,
       enabled: false,
       isolated_fictional_data_confirmed: false,
       public_origin: nil
     )
 
-    {:ok, view, _html} = live(conn, @path)
-    search_patient(view, persona)
+    {:ok, view, _html} = live(conn, detail_path(profile))
     view |> element("#btn-open-link-access") |> render_click()
 
     submit_link(view, "ramiro.suarez@example.test")
@@ -111,7 +100,7 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
   end
 
   test "failed linking shows the current error with no link block",
-       %{conn: conn, persona: persona, secretary_account: secretary_account} do
+       %{conn: conn, profile: profile, secretary_account: secretary_account} do
     {:ok, %{profile: other_profile}} =
       Patients.register_absent_patient(
         %{@patient_attrs | document_number: "41.333.444", first_name: "Otra"},
@@ -125,8 +114,7 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
         secretary_account.id
       )
 
-    {:ok, view, _html} = live(conn, @path)
-    search_patient(view, persona)
+    {:ok, view, _html} = live(conn, detail_path(profile))
     view |> element("#btn-open-link-access") |> render_click()
 
     submit_link(view, "ocupado@example.test")
@@ -136,17 +124,15 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
   end
 
   test "the transient result is not shown after remounting the screen",
-       %{conn: conn, persona: persona} do
-    {:ok, view, _html} = live(conn, @path)
-    search_patient(view, persona)
+       %{conn: conn, profile: profile} do
+    {:ok, view, _html} = live(conn, detail_path(profile))
     view |> element("#btn-open-link-access") |> render_click()
 
     submit_link(view, "ramiro.suarez@example.test")
 
     assert has_element?(view, "#secretary-academic-access-url")
 
-    {:ok, fresh_view, _html} = live(conn, @path)
-    search_patient(fresh_view, persona)
+    {:ok, fresh_view, _html} = live(conn, detail_path(profile))
     refute has_element?(fresh_view, "#secretary-academic-access")
   end
 
@@ -174,34 +160,45 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
            )
   end
 
-  test "searching another patient clears the previous academic link",
-       %{conn: conn, persona: persona, secretary_account: secretary_account} do
-    {:ok, %{persona: persona_b}} =
+  test "navigating to another patient through the list clears the previous academic link",
+       %{conn: conn, profile: profile, secretary_account: secretary_account} do
+    {:ok, %{profile: profile_b}} =
       Patients.register_absent_patient(
         %{@patient_attrs | document_number: "42.444.555", first_name: "Bruno"},
         secretary_account.id
       )
 
-    {:ok, view, _html} = live(conn, @path)
-    search_patient(view, persona)
+    {:ok, view, _html} = live(conn, detail_path(profile))
     view |> element("#btn-open-link-access") |> render_click()
 
     submit_link(view, "ramiro.suarez@example.test")
 
     assert has_element?(view, "#secretary-academic-access-url")
 
-    search_patient(view, persona_b)
+    {:ok, directory_conn} =
+      view
+      |> element("a[href='#{@path}']", "Volver a pacientes")
+      |> render_click()
+      |> follow_redirect(conn, @path)
 
-    refute has_element?(view, "#secretary-academic-access-url")
+    {:ok, directory, _html} = live(directory_conn)
+
+    {:ok, detail_conn} =
+      directory
+      |> element("a[href='#{detail_path(profile_b)}']")
+      |> render_click()
+      |> follow_redirect(conn, detail_path(profile_b))
+
+    {:ok, next_view, _html} = live(detail_conn)
+    refute has_element?(next_view, "#secretary-academic-access-url")
   end
 
   test "replace access button opens the flow and shows the academic result",
-       %{conn: conn, persona: persona, profile: profile, secretary_account: secretary_account} do
+       %{conn: conn, profile: profile, secretary_account: secretary_account} do
     {:ok, _} =
       Patients.link_patient_access_email(profile, "viejo@example.test", secretary_account.id)
 
-    {:ok, view, _html} = live(conn, @path)
-    search_patient(view, persona)
+    {:ok, view, _html} = live(conn, detail_path(profile))
 
     assert has_element?(view, "#btn-open-replace-access", "Reemplazar correo de acceso")
 
@@ -220,7 +217,7 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
   end
 
   test "failed replace shows the current error with no link block",
-       %{conn: conn, persona: persona, profile: profile, secretary_account: secretary_account} do
+       %{conn: conn, profile: profile, secretary_account: secretary_account} do
     {:ok, %{profile: other_profile}} =
       Patients.register_absent_patient(
         %{@patient_attrs | document_number: "43.555.666", first_name: "Clara"},
@@ -237,8 +234,7 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
         secretary_account.id
       )
 
-    {:ok, view, _html} = live(conn, @path)
-    search_patient(view, persona)
+    {:ok, view, _html} = live(conn, detail_path(profile))
     view |> element("#btn-open-replace-access") |> render_click()
 
     view
@@ -252,7 +248,7 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
   end
 
   test "replace success without academic mode keeps the current feedback with no link block",
-       %{conn: conn, persona: persona, profile: profile, secretary_account: secretary_account} do
+       %{conn: conn, profile: profile, secretary_account: secretary_account} do
     {:ok, _} =
       Patients.link_patient_access_email(profile, "viejo@example.test", secretary_account.id)
 
@@ -262,8 +258,7 @@ defmodule OrigenWeb.SecretaryPatientAcademicLinkTest do
       public_origin: nil
     )
 
-    {:ok, view, _html} = live(conn, @path)
-    search_patient(view, persona)
+    {:ok, view, _html} = live(conn, detail_path(profile))
     view |> element("#btn-open-replace-access") |> render_click()
 
     view
