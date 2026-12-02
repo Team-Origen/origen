@@ -86,8 +86,6 @@ defmodule OrigenWeb.ActivationComponents do
     """
   end
 
-  attr :password_only, :boolean, required: true
-
   def credential_fields(assigns) do
     ~H"""
     <div class="flex flex-col gap-2">
@@ -128,7 +126,7 @@ defmodule OrigenWeb.ActivationComponents do
       </.field_help_text>
     </div>
 
-    <div :if={!@password_only} class="flex flex-col gap-2">
+    <div class="flex flex-col gap-2">
       <.field
         id="totp_code"
         name="totp_code"
