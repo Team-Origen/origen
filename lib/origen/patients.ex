@@ -257,6 +257,111 @@ defmodule Origen.Patients do
   end
 
   @doc """
+  Registers an absent patient and, when an optional personal access email is
+  given, links it and sends the patient's magic link (Issue #562).
+
+  The access email (`"access_email"`) is separate from the shared contact
+  email: it only becomes the patient's personal credential through the
+  existing `link_patient_access_email/4` flow. That step runs after the
+  registration transaction commits, so a link or delivery problem never
+  reverts or duplicates the registered patient.
+
+  `:access` in the result is one of:
+
+    * `:not_requested` - no access email was given; nothing is sent.
+    * `:sent` - the email was linked and the provider accepted the message
+      (acceptance is not proof of receipt).
+    * `:delivery_failed` - the email was linked and the link stays valid, but
+      the provider failed; the patient can request a new link from the login.
+    * `:link_not_issued` - the email was linked but no link could be issued,
+      so nothing was sent; the patient can request a new link from the login.
+    * `{:not_linked, reason}` - the patient was registered without access
+      (for example `:email_already_in_use`); no link was issued.
+
+  A malformed access email is rejected before anything is created.
+  """
+  @spec register_absent_patient_with_access(map(), integer(), keyword()) ::
+          {:ok,
+           %{
+             persona: Persona.t(),
+             profile: PatientProfile.t(),
+             outcome: :created,
+             access:
+               :not_requested
+               | :sent
+               | :delivery_failed
+               | :link_not_issued
+               | {:not_linked, atom()},
+             access_url: String.t() | nil
+           }}
+          | {:error, Ecto.Changeset.t() | :unauthorized | :invalid_access_email}
+  def register_absent_patient_with_access(attrs, secretary_account_id, opts \\ [])
+      when is_map(attrs) do
+    with :ok <- authorize_secretary(secretary_account_id) do
+      register_with_optional_access(attrs, secretary_account_id, opts)
+    end
+  end
+
+  defp register_with_optional_access(attrs, secretary_account_id, opts) do
+    case requested_access_email(attrs) do
+      nil ->
+        with {:ok, result} <- register_absent_patient(attrs, secretary_account_id) do
+          {:ok, Map.merge(result, %{access: :not_requested, access_url: nil})}
+        end
+
+      access_email ->
+        with {:ok, clean_email} <- validate_access_email(access_email),
+             {:ok, result} <- register_absent_patient(attrs, secretary_account_id) do
+          {:ok, link_registered_access(result, clean_email, secretary_account_id, opts)}
+        end
+    end
+  end
+
+  defp requested_access_email(attrs) do
+    case Map.get(attrs, "access_email") || Map.get(attrs, :access_email) do
+      nil ->
+        nil
+
+      value when is_binary(value) ->
+        if String.trim(value) == "", do: nil, else: value
+
+      # An explicitly supplied non-string value is rejected, not ignored.
+      value ->
+        value
+    end
+  end
+
+  defp validate_access_email(email) when not is_binary(email),
+    do: {:error, :invalid_access_email}
+
+  defp validate_access_email(email) do
+    case validate_email_format(email) do
+      {:ok, clean_email} -> {:ok, clean_email}
+      {:error, _} -> {:error, :invalid_access_email}
+    end
+  end
+
+  defp link_registered_access(result, clean_email, secretary_account_id, opts) do
+    case link_patient_access_email(result.profile.id, clean_email, secretary_account_id, opts) do
+      {:ok, %{patient_profile: profile, access_url: access_url, delivery: delivery}} ->
+        access =
+          case delivery do
+            :accepted -> :sent
+            :failed -> :delivery_failed
+            :not_issued -> :link_not_issued
+          end
+
+        %{result | profile: profile} |> Map.merge(%{access: access, access_url: access_url})
+
+      {:error, reason} when is_atom(reason) ->
+        Map.merge(result, %{access: {:not_linked, reason}, access_url: nil})
+
+      {:error, _other} ->
+        Map.merge(result, %{access: {:not_linked, :link_failed}, access_url: nil})
+    end
+  end
+
+  @doc """
   Links a personal access email to an existing patient profile that has no access email.
   Accessible only by active Staff (:secretary or :professional).
   Dispatches a proof-of-possession magic link to the new email.
@@ -269,7 +374,12 @@ defmodule Origen.Patients do
           keyword()
         ) ::
           {:ok,
-           %{patient_profile: PatientProfile.t(), outcome: :linked, access_url: String.t() | nil}}
+           %{
+             patient_profile: PatientProfile.t(),
+             outcome: :linked,
+             access_url: String.t() | nil,
+             delivery: :accepted | :failed | :not_issued
+           }}
           | {:error, :already_has_access_email}
           | {:error, :email_already_in_use}
           | {:error, :invalid_email}
@@ -293,25 +403,33 @@ defmodule Origen.Patients do
                  |> PatientProfile.changeset(%{email: clean_email})
                  |> Repo.update() do
               {:ok, updated_profile} ->
-                {:ok, %{transient_url: transient_url}} =
-                  Origen.PatientAccess.request_magic_link_details(clean_email, opts)
-
                 case audit_email_linked(role, actor_account_id, updated_profile.id) do
-                  :ok ->
-                    %{
-                      patient_profile: updated_profile,
-                      outcome: :linked,
-                      access_url: transient_url
-                    }
-
-                  _ ->
-                    Repo.rollback(:audit_unavailable)
+                  :ok -> updated_profile
+                  _ -> Repo.rollback(:audit_unavailable)
                 end
 
               {:error, changeset} ->
                 Repo.rollback(changeset)
             end
           end)
+          |> case do
+            # The magic link is issued and mailed only after the linked email
+            # and its audit event committed.
+            {:ok, updated_profile} ->
+              {:ok, %{transient_url: transient_url, delivery: delivery}} =
+                Origen.PatientAccess.request_magic_link_details(clean_email, opts)
+
+              {:ok,
+               %{
+                 patient_profile: updated_profile,
+                 outcome: :linked,
+                 access_url: transient_url,
+                 delivery: delivery
+               }}
+
+            {:error, reason} ->
+              {:error, reason}
+          end
       end
     end
   end
@@ -338,7 +456,8 @@ defmodule Origen.Patients do
            %{
              patient_profile: PatientProfile.t(),
              outcome: :replaced,
-             access_url: String.t() | nil
+             access_url: String.t() | nil,
+             delivery: :accepted | :failed | :not_issued
            }}
           | {:error, :same_email}
           | {:error, :email_already_in_use}
@@ -376,25 +495,33 @@ defmodule Origen.Patients do
                  })
                  |> Repo.update() do
               {:ok, updated_profile} ->
-                {:ok, %{transient_url: transient_url}} =
-                  Origen.PatientAccess.request_magic_link_details(clean_new_email, opts)
-
                 case audit_email_replaced(role, actor_account_id, updated_profile.id) do
-                  :ok ->
-                    %{
-                      patient_profile: updated_profile,
-                      outcome: :replaced,
-                      access_url: transient_url
-                    }
-
-                  _ ->
-                    Repo.rollback(:audit_unavailable)
+                  :ok -> updated_profile
+                  _ -> Repo.rollback(:audit_unavailable)
                 end
 
               {:error, changeset} ->
                 Repo.rollback(changeset)
             end
           end)
+          |> case do
+            # The new magic link is issued and mailed only after the replacement
+            # and its audit event committed.
+            {:ok, updated_profile} ->
+              {:ok, %{transient_url: transient_url, delivery: delivery}} =
+                Origen.PatientAccess.request_magic_link_details(clean_new_email, opts)
+
+              {:ok,
+               %{
+                 patient_profile: updated_profile,
+                 outcome: :replaced,
+                 access_url: transient_url,
+                 delivery: delivery
+               }}
+
+            {:error, reason} ->
+              {:error, reason}
+          end
       end
     end
   end
