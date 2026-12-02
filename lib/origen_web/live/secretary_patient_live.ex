@@ -431,7 +431,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
     email = Map.get(params, "email", "")
 
     case Patients.link_patient_access_email(profile.id, email, account_id) do
-      {:ok, %{patient_profile: updated_profile, access_url: access_url}} ->
+      {:ok, %{patient_profile: updated_profile, access_url: access_url, delivery: delivery}} ->
         search_result = %{socket.assigns.search_result | profile: updated_profile}
 
         {:noreply,
@@ -443,7 +443,11 @@ defmodule OrigenWeb.SecretaryPatientLive do
          |> assign(:access_url, access_url)
          |> assign(
            :access_feedback,
-           "Correo de acceso vinculado exitosamente. Se ha enviado el enlace de comprobación de posesión."
+           access_delivery_feedback(
+             "Correo de acceso vinculado exitosamente.",
+             "Se ha enviado el enlace de comprobación de posesión.",
+             delivery
+           )
          )}
 
       {:error, :email_already_in_use} ->
@@ -482,7 +486,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
     reason = Map.get(params, "reason", "")
 
     case Patients.replace_patient_access_email(profile.id, new_email, account_id, reason) do
-      {:ok, %{patient_profile: updated_profile, access_url: access_url}} ->
+      {:ok, %{patient_profile: updated_profile, access_url: access_url, delivery: delivery}} ->
         search_result = %{socket.assigns.search_result | profile: updated_profile}
 
         {:noreply,
@@ -494,7 +498,11 @@ defmodule OrigenWeb.SecretaryPatientLive do
          |> assign(:access_url, access_url)
          |> assign(
            :access_feedback,
-           "Correo de acceso reemplazado exitosamente. Se invalidaron los accesos y enlaces anteriores y se envió el enlace de comprobación al nuevo correo."
+           access_delivery_feedback(
+             "Correo de acceso reemplazado exitosamente. Se invalidaron los accesos y enlaces anteriores.",
+             "Se envió el enlace de comprobación al nuevo correo.",
+             delivery
+           )
          )}
 
       {:error, :reason_required} ->
@@ -876,6 +884,28 @@ defmodule OrigenWeb.SecretaryPatientLive do
      "No se pudo vincular el correo de acceso ni enviar el enlace. " <>
        "Podés intentarlo de nuevo desde este resumen; no hace falta repetir el alta."}
   end
+
+  # The email change is committed before the link is issued, so the feedback
+  # only claims a sent link when the provider accepted it (Issue #562).
+  defp access_delivery_feedback(changed, sent, :accepted), do: changed <> " " <> sent
+
+  defp access_delivery_feedback(changed, _sent, :failed) do
+    {:warning,
+     changed <>
+       " No se pudo enviar el enlace de comprobación; el paciente puede pedir uno nuevo desde el ingreso de pacientes."}
+  end
+
+  defp access_delivery_feedback(changed, _sent, :not_issued) do
+    {:warning,
+     changed <>
+       " Pero no se pudo generar el enlace, así que no se envió nada; el paciente puede pedir uno nuevo desde el ingreso de pacientes."}
+  end
+
+  defp access_feedback_color({:warning, _message}), do: "warning"
+  defp access_feedback_color(_message), do: "success"
+
+  defp access_feedback_text({:warning, message}), do: message
+  defp access_feedback_text(message), do: message
 
   defp registration_access_color({:info, _message}), do: "info"
   defp registration_access_color({:warning, _message}), do: "warning"
@@ -1361,11 +1391,11 @@ defmodule OrigenWeb.SecretaryPatientLive do
                 <.alert
                   :if={@access_feedback}
                   id="access-feedback"
-                  color="success"
+                  color={access_feedback_color(@access_feedback)}
                   variant="callout"
                   with_icon
                 >
-                  {@access_feedback}
+                  {access_feedback_text(@access_feedback)}
                 </.alert>
 
                 <div

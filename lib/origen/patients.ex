@@ -457,7 +457,8 @@ defmodule Origen.Patients do
            %{
              patient_profile: PatientProfile.t(),
              outcome: :replaced,
-             access_url: String.t() | nil
+             access_url: String.t() | nil,
+             delivery: :accepted | :failed | :not_issued
            }}
           | {:error, :same_email}
           | {:error, :email_already_in_use}
@@ -508,14 +509,15 @@ defmodule Origen.Patients do
             # The new magic link is issued and mailed only after the replacement
             # and its audit event committed.
             {:ok, updated_profile} ->
-              {:ok, %{transient_url: transient_url}} =
+              {:ok, %{transient_url: transient_url, delivery: delivery}} =
                 Origen.PatientAccess.request_magic_link_details(clean_new_email, opts)
 
               {:ok,
                %{
                  patient_profile: updated_profile,
                  outcome: :replaced,
-                 access_url: transient_url
+                 access_url: transient_url,
+                 delivery: delivery
                }}
 
             {:error, reason} ->
