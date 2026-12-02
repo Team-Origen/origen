@@ -1,7 +1,9 @@
 defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest do
   @moduledoc """
-  Issue #562 review: "Vincular" and "Reemplazar" from the patient summary only
-  claim the magic link was sent when the provider accepted it.
+  Issue #562 review: "Vincular" and "Reemplazar" from the patient detail page
+  never mail a link that was not committed. The detail page runs the change in
+  one scoped transaction, so a link-audit failure rolls the whole change back
+  and reports an error instead of a sent link.
   """
   use OrigenWeb.ConnCase, async: false
 
@@ -12,8 +14,6 @@ defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest do
   alias Origen.Patients
   alias Origen.Patients.{PatientProfile, Persona}
   alias Origen.Repo
-
-  @path "/secretaria/pacientes"
 
   @assisted_attrs %{
     first_name: "Lucía",
@@ -39,27 +39,16 @@ defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest do
     %{conn: conn, secretary_account: secretary_account, persona: persona, profile: profile}
   end
 
-  defp open_summary(conn, persona) do
-    {:ok, view, _html} = live(conn, @path)
-
-    view
-    |> form("#persona-search-form",
-      search: %{
-        "document_type" => persona.document_type,
-        "document_number" => persona.document_number
-      }
-    )
-    |> render_submit()
-
+  defp open_detail(conn, profile) do
+    {:ok, view, _html} = live(conn, "/secretaria/pacientes/#{profile.id}")
     view
   end
 
-  test "linking an access email whose link could not be issued does not claim it was sent", %{
+  test "a link-audit failure while linking rolls back, shows an error and sends nothing", %{
     conn: conn,
-    persona: persona,
     profile: profile
   } do
-    view = open_summary(conn, persona)
+    view = open_detail(conn, profile)
     reject_audit_event!("magic_link_issued")
 
     view |> element("#btn-open-link-access") |> render_click()
@@ -68,15 +57,15 @@ defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest do
     |> form("#link-access-form", access: %{"email" => "lucia.vazquez@example.test"})
     |> render_submit()
 
-    assert has_element?(view, "#access-feedback", "no se pudo generar el enlace")
-    refute has_element?(view, "#access-feedback", "Se ha enviado")
-    assert Repo.get!(PatientProfile, profile.id).email == "lucia.vazquez@example.test"
+    assert has_element?(view, "#link-access-error")
+    refute has_element?(view, "#access-feedback")
+    assert Repo.get!(PatientProfile, profile.id).email == nil
+    assert Repo.aggregate(MagicLink, :count) == 0
     refute_email_sent()
   end
 
-  test "replacing an access email whose link could not be issued does not claim it was sent", %{
+  test "a link-audit failure while replacing rolls back, shows an error and sends nothing", %{
     conn: conn,
-    persona: persona,
     profile: profile,
     secretary_account: secretary_account
   } do
@@ -84,10 +73,10 @@ defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest do
       Patients.link_patient_access_email(profile, "antiguo@example.test", secretary_account.id)
 
     assert_email_sent()
-    view = open_summary(conn, persona)
+    view = open_detail(conn, profile)
     reject_audit_event!("magic_link_issued")
 
-    render_click(view, "open_replace_access")
+    view |> element("#btn-open-replace-access") |> render_click()
 
     view
     |> form("#replace-access-form",
@@ -95,9 +84,9 @@ defmodule OrigenWeb.SecretaryPatientAccessDeliveryTest do
     )
     |> render_submit()
 
-    assert has_element?(view, "#access-feedback", "no se pudo generar el enlace")
-    refute has_element?(view, "#access-feedback", "se envió el enlace")
-    assert Repo.get!(PatientProfile, profile.id).email == "renovado@example.test"
+    assert has_element?(view, "#replace-access-error")
+    refute has_element?(view, "#access-feedback")
+    assert Repo.get!(PatientProfile, profile.id).email == "antiguo@example.test"
     refute_email_sent()
   end
 

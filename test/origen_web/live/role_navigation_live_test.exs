@@ -18,7 +18,9 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
 
     for {path, active} <- [
           {"/profesional/agenda?date=2026-11-09", "agenda"},
+          {"/profesional/agenda/historial", "history"},
           {"/profesional/agenda/crear", "agenda"},
+          {"/profesional/pacientes", "patients"},
           {"/profesional/solicitudes", "requests"},
           {"/profesional/ajustes", "settings"},
           {"/profesional/ajustes/perfil", "settings"}
@@ -29,6 +31,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
       assert has_element?(view, "#role-navigation a[href='/profesional/ajustes']", "Ajustes")
       assert has_element?(view, "#nav-#{active}[aria-current='page']")
       assert has_element?(view, "#nav-requests[href='/profesional/solicitudes']", "Solicitudes")
+      assert has_element?(view, "#nav-history[href='/profesional/agenda/historial']", "Historial")
 
       assert has_element?(
                view,
@@ -36,7 +39,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
                "Resumen económico"
              )
 
-      refute has_element?(view, "#nav-patients")
+      assert has_element?(view, "#nav-patients[href='/profesional/pacientes']", "Pacientes")
 
       assert has_element?(
                view,
@@ -67,12 +70,14 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
 
     for {path, active} <- [
           {"/secretaria/agenda", "agenda"},
+          {"/secretaria/agenda/historial", "history"},
           {"/secretaria/pacientes", "patients"}
         ] do
       {:ok, view, _html} = live(conn, path)
       assert_sticky_nav(view, "secretary")
       assert has_element?(view, "#nav-agenda[href='/secretaria/agenda']", "Agenda")
       assert has_element?(view, "#nav-patients[href='/secretaria/pacientes']", "Pacientes")
+      assert has_element?(view, "#nav-history[href='/secretaria/agenda/historial']", "Historial")
       assert has_element?(view, "#nav-#{active}[aria-current='page']")
 
       assert has_element?(

@@ -221,7 +221,7 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
         "/secretaria/agenda?date=#{Date.to_iso8601(ctx.date)}"
       )
 
-    assert secretary_html =~ "Historial operativo del centro"
+    refute secretary_html =~ "Historial operativo del centro"
 
     assert has_element?(
              secretary_view,
@@ -278,6 +278,25 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
     assert Repo.get!(Appointment, attended.id).status == "attended"
     assert audit_count(no_show.id, "appointment_no_show") == 1
     assert audit_count(attended.id, "appointment_attended") == 1
+
+    {:ok, history_view, history_html} =
+      live(Helpers.internal_conn(ctx.secretary.token), "/secretaria/agenda/historial")
+
+    assert history_html =~ "Historial operativo del centro"
+
+    assert has_element?(
+             history_view,
+             "#secretary-history-appointment-#{cancelled.id}",
+             "Cancelado"
+           )
+
+    assert has_element?(
+             history_view,
+             "#secretary-history-appointment-#{no_show.id}",
+             "No asistió"
+           )
+
+    assert has_element?(history_view, "#secretary-history-appointment-#{attended.id}", "Asistió")
 
     {:ok, patient_view, patient_html} =
       live(Helpers.patient_conn!(ctx.other_patient.profile.email), "/paciente/turnos")
