@@ -49,8 +49,13 @@ defmodule Origen.PatientAccess do
   the provider returned an error or crashed (the link stays valid), and
   `:not_issued` when no link was issued.
   """
-  @spec request_magic_link_details(String.t(), keyword()) ::
-          {:ok, %{transient_url: String.t() | nil, delivery: :accepted | :failed | :not_issued}}
+  @type magic_link_details :: %{
+          required(:transient_url) => String.t() | nil,
+          required(:delivery) => :accepted | :failed | :not_issued,
+          optional(:pending_email) => Swoosh.Email.t()
+        }
+
+  @spec request_magic_link_details(String.t(), keyword()) :: {:ok, magic_link_details()}
   def request_magic_link_details(email, opts \\ []) do
     {:ok, %{url: url, delivery: delivery} = result} =
       issue_link(email, Keyword.put(opts, :transient_url, true), :email)
