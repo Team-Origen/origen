@@ -37,6 +37,16 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     assert {:error, {:redirect, %{to: "/"}}} = live(internal_conn(secretary.token), @path)
   end
 
+  test "announces an empty agenda as a status", %{conn: conn} do
+    {:ok, view, _html} = live(conn, @path)
+
+    assert has_element?(
+             view,
+             "#secretary-agenda-empty[role='status']",
+             "No hay turnos para esta fecha."
+           )
+  end
+
   test "renders all operational states and does not expose request resolution", %{
     fixture: fixture,
     conn: conn

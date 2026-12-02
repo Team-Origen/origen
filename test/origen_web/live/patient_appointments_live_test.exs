@@ -155,6 +155,7 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     html =
       render_click(view, "cancel_appointment", %{"appointment_id" => to_string(appointment.id)})
 
+    assert has_element?(view, "#patient-appointments-feedback[role='status']", "Turno cancelado.")
     assert html =~ "Turno cancelado"
     assert html =~ "Cancelado"
 
@@ -222,6 +223,13 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     {:ok, before} = Booking.list_appointment_history(principal)
 
     html = render_click(view, "cancel_appointment", %{"appointment_id" => to_string(foreign.id)})
+
+    assert has_element?(
+             view,
+             "#patient-appointments-feedback[role='alert']",
+             "No se pudo cancelar"
+           )
+
     assert html =~ "No se pudo cancelar"
     assert {:ok, after_foreign_attempt} = Booking.list_appointment_history(principal)
     assert after_foreign_attempt == before
@@ -253,6 +261,12 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
 
     html =
       render_click(view, "cancel_appointment", %{"appointment_id" => to_string(appointment.id)})
+
+    assert has_element?(
+             view,
+             "#patient-appointments-feedback[role='alert']",
+             "No se puede cancelar"
+           )
 
     assert html =~ "No se puede cancelar"
     assert {:ok, after_attempt} = Booking.list_appointment_history(principal)

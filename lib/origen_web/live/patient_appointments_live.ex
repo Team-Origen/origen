@@ -157,6 +157,7 @@ defmodule OrigenWeb.PatientAppointmentsLive do
 
         <div
           :if={@feedback}
+          id="patient-appointments-feedback"
           role={if elem(@feedback, 0) == :ok, do: "status", else: "alert"}
           class={
             if elem(@feedback, 0) == :ok,

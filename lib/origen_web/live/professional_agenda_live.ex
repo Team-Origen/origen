@@ -378,6 +378,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
         <%= if is_nil(@error) and @appointments == [] do %>
           <div
             id="agenda-empty-state"
+            role="status"
             class="bg-white border border-stone-200 rounded-xl p-10 text-center space-y-3 shadow-sm"
           >
             <.icon name="hero-calendar" class="w-12 h-12 text-stone-400 mx-auto" />

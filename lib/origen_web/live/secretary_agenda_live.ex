@@ -330,6 +330,7 @@ defmodule OrigenWeb.SecretaryAgendaLive do
           <div
             :if={@appointments == []}
             id="secretary-agenda-empty"
+            role="status"
             class="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600"
           >
             No hay turnos para esta fecha.
