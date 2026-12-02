@@ -319,13 +319,20 @@ defmodule Origen.Patients do
 
   defp requested_access_email(attrs) do
     case Map.get(attrs, "access_email") || Map.get(attrs, :access_email) do
+      nil ->
+        nil
+
       value when is_binary(value) ->
         if String.trim(value) == "", do: nil, else: value
 
-      _ ->
-        nil
+      # An explicitly supplied non-string value is rejected, not ignored.
+      value ->
+        value
     end
   end
+
+  defp validate_access_email(email) when not is_binary(email),
+    do: {:error, :invalid_access_email}
 
   defp validate_access_email(email) do
     case validate_email_format(email) do
@@ -341,7 +348,8 @@ defmodule Origen.Patients do
           case delivery do
             :accepted -> :sent
             :failed -> :delivery_failed
-            :not_issued -> :link_not_issued
+            # Any other status means no email was sent for this link.
+            _not_sent -> :link_not_issued
           end
 
         %{result | profile: profile} |> Map.merge(%{access: access, access_url: access_url})

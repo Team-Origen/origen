@@ -230,6 +230,38 @@ defmodule OrigenWeb.SecretaryPatientRegistrationAccessTest do
     assert Repo.aggregate(Persona, :count) == 1
   end
 
+  test "a late duplicate register event after starting assisted booking keeps the view" do
+    view = open_registration()
+    submit_registration(view, @registration)
+
+    view |> element("#start-assisted-booking") |> render_click()
+    before = render(view)
+
+    html =
+      render_submit(view, "register", %{
+        "registration" => Map.merge(@registration, @document)
+      })
+
+    refute html =~ "Buscá el documento antes de registrar la persona."
+    assert has_element?(view, "#patient-summary")
+    assert render(view) == before
+    assert Repo.aggregate(Persona, :count) == 1
+  end
+
+  test "a late validate_registration event after a successful registration keeps the view" do
+    view = open_registration()
+    submit_registration(view, Map.put(@registration, "access_email", "lucia.gomez@example.test"))
+    before = render(view)
+
+    render_change(view, "validate_registration", %{
+      "registration" => Map.merge(@registration, @document)
+    })
+
+    assert has_element?(view, "#patient-summary")
+    assert has_element?(view, "#registration-access-outcome", "lucia.gomez@example.test")
+    assert render(view) == before
+  end
+
   defp restore_env(key, {:ok, value}), do: Application.put_env(:origen, key, value)
   defp restore_env(key, :error), do: Application.delete_env(:origen, key)
 

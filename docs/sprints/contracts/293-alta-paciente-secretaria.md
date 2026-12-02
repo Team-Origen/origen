@@ -173,8 +173,8 @@ El alta asistida sigue sin crear acceso personal por sí misma (`register_absent
 
 ### Pruebas
 
-* `test/origen/patients/registration_access_test.exs`: alta sin correo de acceso, envío exitoso, formato inválido, alta rechazada, actor no autorizado, correo de otro paciente y fallos del proveedor (error, excepción y salida de proceso). Ninguna envía correo real.
-* `test/origen_web/live/secretary_patient_registration_access_test.exs`: campo opcional, envío único con reintento de la confirmación, alta sin acceso, formato inválido y correo de otro paciente.
+* `test/origen/patients/registration_access_test.exs`: alta sin correo de acceso, envío exitoso, formato inválido, valor que no es texto, alta rechazada, actor no autorizado, correo de otro paciente y fallos del proveedor (error, excepción y salida de proceso). Ninguna envía correo real.
+* `test/origen_web/live/secretary_patient_registration_access_test.exs`: campo opcional, envío único con reintento de la confirmación, alta sin acceso, formato inválido, correo de otro paciente y los avisos de fallo del proveedor, enlace no emitido y correo no vinculado. También cubre que una confirmación o un cambio de formulario que llegan tarde, incluso después de iniciar la reserva asistida, no borran el resultado del alta.
 
 ### Pendiente
 

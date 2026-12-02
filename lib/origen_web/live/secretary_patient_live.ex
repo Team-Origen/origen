@@ -73,6 +73,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
        |> assign(:registration_form, nil)
        |> assign(:registration_document, nil)
        |> assign(:registration_identity, nil)
+       |> assign(:registered_identity, nil)
        |> assign(:registration_outcome, nil)
        |> assign(:registration_access, nil)
        |> assign(:registration_error, false)
@@ -137,6 +138,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
            socket
            |> assign(:search_result, :not_found)
            |> assign(:registration_identity, {doc_type, doc_num})
+           |> assign(:registered_identity, nil)
            |> assign(
              :registration_form,
              to_form(register_changeset(registration_params), as: :registration)
@@ -150,6 +152,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
           {:noreply,
            socket
            |> assign(:search_result, %{persona: persona, profile: profile})
+           |> assign(:registered_identity, nil)
            |> assign(:registration_form, nil)
            |> assign(:registration_document, nil)
            |> assign(:registration_outcome, nil)
@@ -169,11 +172,21 @@ defmodule OrigenWeb.SecretaryPatientLive do
 
   @impl true
   def handle_event("validate_registration", %{"registration" => params}, socket) do
-    if registration_matches_search?(socket, params) do
-      {:noreply,
-       assign(socket, :registration_form, to_form(register_changeset(params), as: :registration))}
-    else
-      {:noreply, clear_registration(socket)}
+    cond do
+      registration_matches_search?(socket, params) ->
+        {:noreply,
+         assign(
+           socket,
+           :registration_form,
+           to_form(register_changeset(params), as: :registration)
+         )}
+
+      already_registered?(socket, params) ->
+        # A late form change must not wipe the registration result.
+        {:noreply, socket}
+
+      true ->
+        {:noreply, clear_registration(socket)}
     end
   end
 
@@ -521,12 +534,11 @@ defmodule OrigenWeb.SecretaryPatientLive do
         {params["document_type"], Persona.normalize_number(params["document_number"])}
   end
 
-  # A registration outcome is assigned only by a successful register and is
-  # reset by every new search, so it marks this document as already registered.
+  # Set only by a successful register and reset by every search, so later
+  # summary actions (booking, access) do not make a stale event wipe the view.
   defp already_registered?(socket, params) do
-    socket.assigns.registration_outcome != nil and
-      is_map(socket.assigns.search_result) and
-      socket.assigns.registration_identity ==
+    socket.assigns.registered_identity != nil and
+      socket.assigns.registered_identity ==
         {params["document_type"], Persona.normalize_number(params["document_number"])}
   end
 
@@ -536,6 +548,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
     |> assign(:registration_form, nil)
     |> assign(:registration_document, nil)
     |> assign(:registration_identity, nil)
+    |> assign(:registered_identity, nil)
     |> assign(:registration_outcome, nil)
     |> assign(:registration_access, nil)
     |> assign(:registration_error, false)
@@ -577,6 +590,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
           {:noreply,
            socket
            |> assign(:search_result, %{persona: persona, profile: profile})
+           |> assign(:registered_identity, socket.assigns.registration_identity)
            |> assign(:registration_form, nil)
            |> assign(:registration_document, nil)
            |> assign(:registration_outcome, outcome)
@@ -819,9 +833,14 @@ defmodule OrigenWeb.SecretaryPatientLive do
 
   defp outcome_feedback(:reused), do: "La persona ya estaba registrada y fue reutilizada."
 
-  # Test-only seam: lets LiveView tests inject a failing provider.
-  defp registration_mailer,
-    do: Application.get_env(:origen, :secretary_registration_mailer, Origen.Mailer)
+  # Test-only seam: lets LiveView tests inject a failing provider. Other
+  # builds never read the setting, so a stray config cannot swap the mailer.
+  if Application.compile_env(:origen, :env) == :test do
+    defp registration_mailer,
+      do: Application.get_env(:origen, :secretary_registration_mailer, Origen.Mailer)
+  else
+    defp registration_mailer, do: Origen.Mailer
+  end
 
   # Registration and access delivery are reported separately (Issue #562):
   # provider acceptance is not proof of receipt, and a failed or skipped send

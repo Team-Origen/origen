@@ -87,6 +87,18 @@ defmodule Origen.Patients.RegistrationAccessTest do
     refute_email_sent()
   end
 
+  test "a non-string access email rejects before creating anything", %{
+    secretary_id: secretary_id
+  } do
+    attrs = Map.put(@base_attrs, "access_email", ["mateo.fernandez@example.test"])
+
+    assert {:error, :invalid_access_email} =
+             Patients.register_absent_patient_with_access(attrs, secretary_id)
+
+    assert Repo.aggregate(Persona, :count) == 0
+    refute_email_sent()
+  end
+
   test "a rejected registration sends nothing", %{secretary_id: secretary_id} do
     attrs = Map.put(@base_attrs, "access_email", "mateo.fernandez@example.test")
     {:ok, _} = Patients.register_absent_patient(@base_attrs, secretary_id)
