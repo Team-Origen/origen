@@ -130,7 +130,11 @@ defmodule OrigenWeb.PatientManagementLive do
            |> clear_access_form()
            |> assign(
              :access_feedback,
-             "Correo de acceso vinculado exitosamente. Se ha enviado el enlace de comprobación de posesión."
+             access_delivery_feedback(
+               "Correo de acceso vinculado exitosamente.",
+               "Se ha enviado el enlace de comprobación de posesión.",
+               result
+             )
            )
            |> assign(:academic_access_url, academic_access_url(socket, result))
            |> refresh_detail()}
@@ -167,7 +171,11 @@ defmodule OrigenWeb.PatientManagementLive do
            |> clear_access_form()
            |> assign(
              :access_feedback,
-             "Correo de acceso reemplazado exitosamente. Se invalidaron los accesos y enlaces anteriores y se envió el enlace de comprobación al nuevo correo."
+             access_delivery_feedback(
+               "Correo de acceso reemplazado exitosamente. Se invalidaron los accesos y enlaces anteriores.",
+               "Se envió el enlace de comprobación al nuevo correo.",
+               result
+             )
            )
            |> assign(:academic_access_url, academic_access_url(socket, result))
            |> refresh_detail()}
@@ -249,6 +257,28 @@ defmodule OrigenWeb.PatientManagementLive do
        do: url
 
   defp academic_access_url(_socket, _result), do: nil
+
+  # The email change is committed before the link is issued, so the feedback
+  # only claims a sent link when the provider accepted it (Issue #562).
+  defp access_delivery_feedback(changed, sent, %{delivery: :accepted}), do: changed <> " " <> sent
+
+  defp access_delivery_feedback(changed, _sent, %{delivery: :failed}) do
+    {:warning,
+     changed <>
+       " No se pudo enviar el enlace de comprobación; el paciente puede pedir uno nuevo desde el ingreso de pacientes."}
+  end
+
+  defp access_delivery_feedback(changed, _sent, %{delivery: :not_issued}) do
+    {:warning,
+     changed <>
+       " Pero no se pudo generar el enlace, así que no se envió nada; el paciente puede pedir uno nuevo desde el ingreso de pacientes."}
+  end
+
+  defp access_feedback_color({:warning, _message}), do: "warning"
+  defp access_feedback_color(_message), do: "success"
+
+  defp access_feedback_text({:warning, message}), do: message
+  defp access_feedback_text(message), do: message
 
   defp assign_navigation_identity(socket) do
     case socket.assigns.role do
@@ -453,11 +483,11 @@ defmodule OrigenWeb.PatientManagementLive do
                 <.alert
                   :if={@access_feedback}
                   id="access-feedback"
-                  color="success"
+                  color={access_feedback_color(@access_feedback)}
                   variant="callout"
                   with_icon
                 >
-                  {@access_feedback}
+                  {access_feedback_text(@access_feedback)}
                 </.alert>
 
                 <PatientManagementComponents.access_maintenance
