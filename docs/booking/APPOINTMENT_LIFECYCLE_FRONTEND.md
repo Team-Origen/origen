@@ -11,12 +11,15 @@ alcance, estado y límite temporal en cada operación.
   `Origen.Booking.list_appointment_history/2` cada vez que se ingresa a la
   pantalla. Incluye `requested`, `confirmed`, `expired`, `cancelled`,
   `attended` y `no_show`.
-- La navegación de Paciente usa la navbar compartida de `RoleNavigation` y
-  permite pasar entre `/paciente/turnos` y `/paciente/turnos/reservar`. La
+- La navbar de Paciente muestra sólo «Mis turnos» (`/paciente/turnos`).
+  «Crear turno» está siempre en el encabezado del historial, incluso con turnos
+  existentes o error de carga, y abre `/paciente/turnos/crear`. Las entradas
+  `/patient/calendar` y `/paciente/turnos/reservar` redirigen allí conservando la
+  consulta; la sesión y los permisos existentes siguen vigentes. La
   identidad cargada por `PatientSessionAuthLive` conserva el nombre de cuenta,
   correo y el cierre de sesión de Paciente (`POST /paciente/cerrar-sesion`)
   tanto en el historial como en la reserva.
-- La disponibilidad de `/paciente/turnos/reservar` se actualiza periódicamente
+- La disponibilidad de `/paciente/turnos/crear` se actualiza periódicamente
   mientras la sesión LiveView está conectada. Conserva la selección si el
   horario sigue libre y la descarta si deja de estar disponible; no hace falta
   cambiar la fecha o el filtro para ver las tarjetas actuales.

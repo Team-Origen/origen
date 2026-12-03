@@ -363,7 +363,7 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
     ~H"""
     <OrigenWeb.RoleNavigation.navbar
       role={:patient}
-      active="book"
+      active="turns"
       patient_profile={@current_patient_profile}
     />
     <div class="min-h-screen bg-[#F6F6F4] py-8 px-4 sm:px-6 lg:px-8">

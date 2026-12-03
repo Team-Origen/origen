@@ -60,7 +60,7 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     conn = authenticated_conn!(email)
 
     booking_date = next_weekday(Date.utc_today(), 2)
-    {:ok, view, html} = live(conn, ~p"/paciente/turnos/reservar")
+    {:ok, view, html} = live(conn, ~p"/paciente/turnos/crear")
 
     assert html =~ "Calendario de Reservas"
     assert html =~ "Sofía Martínez"
@@ -123,7 +123,7 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     conn = authenticated_conn!(email)
     booking_date = Date.add(Date.utc_today(), 1)
 
-    {:ok, view, _html} = live(conn, ~p"/paciente/turnos/reservar")
+    {:ok, view, _html} = live(conn, ~p"/paciente/turnos/crear")
     render_change(view, "change_date", %{"date" => Date.to_iso8601(booking_date)})
 
     {:ok, schedule} =
@@ -166,7 +166,7 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     conn = authenticated_conn!(first.email)
     booking_date = next_weekday(Date.utc_today(), 3)
 
-    {:ok, view, _html} = live(conn, ~p"/paciente/turnos/reservar")
+    {:ok, view, _html} = live(conn, ~p"/paciente/turnos/crear")
     render_change(view, "change_date", %{"date" => Date.to_iso8601(booking_date)})
 
     {:ok, schedule} =
@@ -206,7 +206,7 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     assert {:ok, :delivered} = PatientAccess.request_magic_link(email)
     token = receive_magic_token!(email)
     conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{token}")
-    assert redirected_to(conn) == ~p"/paciente/turnos/reservar"
+    assert redirected_to(conn) == ~p"/paciente/turnos/crear"
     assert get_session(conn, :patient_email) == email
     conn
   end

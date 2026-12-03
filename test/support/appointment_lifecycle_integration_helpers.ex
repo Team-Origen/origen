@@ -46,7 +46,7 @@ defmodule Origen.TestSupport.AppointmentLifecycleIntegrationHelpers do
   def book_as_patient!(_ctx, patient, professional, date, time, type \\ nil) do
     type = type || professional.type
     conn = patient_conn!(patient.profile.email)
-    {:ok, view, _html} = live(conn, "/paciente/turnos/reservar")
+    {:ok, view, _html} = live(conn, "/paciente/turnos/crear")
 
     render_change(view, "change_prof", %{"prof_id" => to_string(professional.id)})
     render_change(view, "change_type", %{"type_id" => type.id})
@@ -140,7 +140,7 @@ defmodule Origen.TestSupport.AppointmentLifecycleIntegrationHelpers do
         "/paciente/acceso/verificar?token=#{token}"
       )
 
-    assert Phoenix.ConnTest.redirected_to(conn) == "/paciente/turnos/reservar"
+    assert Phoenix.ConnTest.redirected_to(conn) == "/paciente/turnos/crear"
     conn
   end
 

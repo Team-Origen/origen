@@ -3,7 +3,7 @@ defmodule OrigenWeb.LegacyUrlController do
 
   @destinations %{
     access: "/paciente/acceso",
-    booking: "/paciente/turnos/reservar",
+    booking: "/paciente/turnos/crear",
     phone: "/paciente/telefono/verificar",
     accounts: "/administrador/cuentas",
     settings: "/profesional/ajustes",

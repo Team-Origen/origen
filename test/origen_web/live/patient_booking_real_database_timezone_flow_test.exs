@@ -83,7 +83,7 @@ defmodule OrigenWeb.PatientBookingRealDatabaseTimezoneFlowTest do
     booking_date = next_future_weekday()
     conn = authenticated_conn!(ctx.email)
 
-    {:ok, view, html} = live(conn, ~p"/paciente/turnos/reservar")
+    {:ok, view, html} = live(conn, ~p"/paciente/turnos/crear")
     assert html =~ "Consulta 30 (30 min)"
     assert html =~ "Consulta 60 (60 min)"
 
@@ -169,7 +169,7 @@ defmodule OrigenWeb.PatientBookingRealDatabaseTimezoneFlowTest do
     assert {:ok, :delivered} = PatientAccess.request_magic_link(email)
     token = receive_magic_token!(email)
     conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{token}")
-    assert redirected_to(conn) == ~p"/paciente/turnos/reservar"
+    assert redirected_to(conn) == ~p"/paciente/turnos/crear"
     assert get_session(conn, :patient_email) == email
     conn
   end
