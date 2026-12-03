@@ -18,6 +18,7 @@ defmodule Origen.Booking.EconomicSummary do
   alias Origen.Sessions.InternalSession
 
   @staff_roles [:professional, :secretary]
+  @appointment_statuses ~w(requested reserved confirmed expired attended cancelled no_show)
 
   @type result :: %{
           professional: %{id: pos_integer()},
@@ -27,20 +28,27 @@ defmodule Origen.Booking.EconomicSummary do
           total: Decimal.t()
         }
 
-  @doc "Returns one authorized Professional's exact ARS summary for a validated period."
-  @spec read(map() | InternalSession.t(), term(), term()) ::
+  @doc """
+  Returns one authorized Professional's exact ARS summary for a validated period.
+
+  The optional appointment status is nil (All) or one of the seven status strings.
+  Invalid selections fail closed; the same selection scopes paid and pending amounts.
+  """
+  @spec read(map() | InternalSession.t(), term(), term(), term()) ::
           {:ok, result()}
           | {:error,
              :unauthorized
              | :invalid_professional_selection
+             | :invalid_appointment_status
              | EconomicSummaryPeriod.error()}
-  def read(principal, professional_id, period_params) do
+  def read(principal, professional_id, period_params, appointment_status \\ nil) do
     with {:ok, actor} <- resolve_principal(principal),
          {:ok, selected_id} <- validate_selection(professional_id),
          :ok <- authorize(actor, selected_id),
          :ok <- ensure_existing_professional(selected_id),
          {:ok, period} <- EconomicSummaryPeriod.validate(period_params),
-         totals <- aggregate(selected_id, period) do
+         :ok <- validate_status(appointment_status),
+         totals <- aggregate(selected_id, period, appointment_status) do
       {:ok,
        %{
          professional: %{id: selected_id},
@@ -99,7 +107,11 @@ defmodule Origen.Booking.EconomicSummary do
     end
   end
 
-  defp aggregate(professional_id, %EconomicSummaryPeriod{} = period) do
+  defp validate_status(nil), do: :ok
+  defp validate_status(status) when status in @appointment_statuses, do: :ok
+  defp validate_status(_invalid), do: {:error, :invalid_appointment_status}
+
+  defp aggregate(professional_id, %EconomicSummaryPeriod{} = period, appointment_status) do
     query =
       from(a in Appointment,
         join: p in Payment,
@@ -122,6 +134,13 @@ defmodule Origen.Booking.EconomicSummary do
             )
         }
       )
+
+    query =
+      if is_nil(appointment_status) do
+        query
+      else
+        from(a in query, where: a.status == ^appointment_status)
+      end
 
     Repo.one(query)
   end
