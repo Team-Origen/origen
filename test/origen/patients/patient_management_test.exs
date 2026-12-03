@@ -7,6 +7,63 @@ defmodule Origen.Patients.PatientManagementTest do
   alias Origen.Repo
   alias Origen.Sessions
 
+  defmodule CompatibilityMailer do
+    def deliver(email) do
+      send(self(), {:compat_mail, email, Origen.Repo.in_transaction?()})
+      Process.get(:compat_result, {:ok, %{id: "accepted"}})
+    end
+  end
+
+  test "management delivers after commit and preserves failed and accepted outcomes", ctx do
+    Process.put(:compat_result, {:error, :provider_unavailable})
+
+    assert {:ok, %{delivery: :failed}} =
+             PatientManagement.link_access_email(
+               ctx.professional_a,
+               ctx.related,
+               "compat-first@example.test",
+               mailer: CompatibilityMailer
+             )
+
+    assert_receive {:compat_mail, first, false}
+    assert first.to == [{"", "compat-first@example.test"}]
+
+    Process.put(:compat_result, {:ok, %{id: "accepted"}})
+
+    assert {:ok, %{delivery: :accepted}} =
+             PatientManagement.replace_access_email(
+               ctx.professional_a,
+               ctx.related,
+               "compat-second@example.test",
+               "Confirmed patient request",
+               mailer: CompatibilityMailer
+             )
+
+    assert_receive {:compat_mail, second, false}
+    assert second.to == [{"", "compat-second@example.test"}]
+    refute_receive {:compat_mail, _, _}
+  end
+
+  test "a caller rollback never dispatches a management access link", ctx do
+    assert {:error, :caller_rollback} =
+             Repo.transaction(fn ->
+               assert {:ok, %{delivery: :not_issued}} =
+                        PatientManagement.link_access_email(
+                          ctx.professional_a,
+                          ctx.related,
+                          "rollback@example.test",
+                          mailer: CompatibilityMailer
+                        )
+
+               Repo.rollback(:caller_rollback)
+             end)
+
+    assert {:ok, %{email: nil, access_status: :unlinked}} =
+             PatientManagement.detail(ctx.professional_a, ctx.related)
+
+    refute_receive {:compat_mail, _, _}
+  end
+
   setup do
     professional_a = professional_principal!()
     professional_b = professional_principal!()

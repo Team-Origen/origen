@@ -76,24 +76,35 @@ defmodule Origen.Patients.PatientManagement do
   @spec link_access_email(principal(), integer(), String.t(), keyword()) ::
           {:ok, map()} | {:error, term()}
   def link_access_email(principal, patient_profile_id, email, opts \\ []) do
+    defer_mode = if Repo.in_transaction?(), do: :skip, else: true
+
     scoped_write(principal, patient_profile_id, fn profile, actor_account_id ->
-      Origen.Patients.link_patient_access_email(profile, email, actor_account_id, opts)
+      Origen.Patients.link_patient_access_email(
+        profile,
+        email,
+        actor_account_id,
+        Keyword.put(opts, :defer_access_email, defer_mode)
+      )
     end)
+    |> Origen.Patients.deliver_access_email(opts)
   end
 
   @doc "Replaces a patient access email after validating the session and the role's patient scope."
   @spec replace_access_email(principal(), integer(), String.t(), String.t(), keyword()) ::
           {:ok, map()} | {:error, term()}
   def replace_access_email(principal, patient_profile_id, email, reason, opts \\ []) do
+    defer_mode = if Repo.in_transaction?(), do: :skip, else: true
+
     scoped_write(principal, patient_profile_id, fn profile, actor_account_id ->
       Origen.Patients.replace_patient_access_email(
         profile,
         email,
         actor_account_id,
         reason,
-        opts
+        Keyword.put(opts, :defer_access_email, defer_mode)
       )
     end)
+    |> Origen.Patients.deliver_access_email(opts)
   end
 
   defp list_secretary_profiles do
