@@ -211,7 +211,8 @@ defmodule Origen.Booking.PaymentRegistrationTest do
              Booking.record_attendance(
                Fixtures.professional_principal(fixture),
                appointment.id,
-               :attended
+               :attended,
+               now: appointment.start_time
              )
 
     appointment
@@ -225,7 +226,8 @@ defmodule Origen.Booking.PaymentRegistrationTest do
              Booking.record_attendance(
                Fixtures.professional_principal(fixture),
                appointment.id,
-               :no_show
+               :no_show,
+               now: appointment.end_time
              )
 
     appointment

@@ -103,7 +103,9 @@ defmodule Origen.Booking.PaymentCorrectionTest do
                  Booking.cancel_appointment(principal, appointment.id, reason: "Prueba")
       else
         assert {:ok, %{status: "no_show"}} =
-                 Booking.record_attendance(principal, appointment.id, :no_show)
+                 Booking.record_attendance(principal, appointment.id, :no_show,
+                   now: appointment.end_time
+                 )
       end
 
       assert {:ok, _} = Booking.revert_payment(principal, appointment.id, true)

@@ -192,7 +192,7 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
              ])
   end
 
-  test "secretary cancellation and attendance use real bookings and remain visible after reload",
+  test "real future bookings allow secretary cancellation but reject early outcomes after reload",
        %{ctx: ctx} do
     cancelled =
       Helpers.book_as_secretary!(
@@ -274,10 +274,12 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
       "outcome" => "attended"
     })
 
-    assert Repo.get!(Appointment, no_show.id).status == "no_show"
-    assert Repo.get!(Appointment, attended.id).status == "attended"
-    assert audit_count(no_show.id, "appointment_no_show") == 1
-    assert audit_count(attended.id, "appointment_attended") == 1
+    assert render(secretary_view) =~ "No se pudo actualizar el ciclo del turno."
+    assert render(professional_view) =~ "No se pudo actualizar el ciclo del turno."
+    assert Repo.get!(Appointment, no_show.id).status == "confirmed"
+    assert Repo.get!(Appointment, attended.id).status == "confirmed"
+    assert audit_count(no_show.id, "appointment_no_show") == 0
+    assert audit_count(attended.id, "appointment_attended") == 0
 
     {:ok, history_view, history_html} =
       live(Helpers.internal_conn(ctx.secretary.token), "/secretaria/agenda/historial")
@@ -293,16 +295,20 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
     assert has_element?(
              history_view,
              "#secretary-history-appointment-#{no_show.id}",
-             "No asistió"
+             "Confirmado"
            )
 
-    assert has_element?(history_view, "#secretary-history-appointment-#{attended.id}", "Asistió")
+    assert has_element?(
+             history_view,
+             "#secretary-history-appointment-#{attended.id}",
+             "Confirmado"
+           )
 
     {:ok, patient_view, patient_html} =
       live(Helpers.patient_conn!(ctx.other_patient.profile.email), "/paciente/turnos")
 
     assert has_element?(patient_view, "#patient-appointment-#{cancelled.id}", "Cancelado")
-    assert has_element?(patient_view, "#patient-appointment-#{no_show.id}", "No asistió")
+    assert has_element?(patient_view, "#patient-appointment-#{no_show.id}", "Confirmado")
     assert patient_html =~ "Origen: Secretaría"
     assert patient_html =~ "Cierre del centro"
 
@@ -314,7 +320,7 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
 
     assert Enum.map(patient_history, &{&1.id, &1.status}) == [
              {cancelled.id, "cancelled"},
-             {no_show.id, "no_show"}
+             {no_show.id, "confirmed"}
            ]
   end
 
