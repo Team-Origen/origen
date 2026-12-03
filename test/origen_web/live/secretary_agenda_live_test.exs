@@ -24,17 +24,17 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
   test "requires an active secretary session and rejects other internal roles", %{
     fixture: fixture
   } do
-    assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), @path)
+    assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), @path)
 
     for role <- [:professional, :administrator] do
       principal = principal_for(fixture, role)
       conn = internal_conn(principal.token)
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, @path)
+      assert get(conn, @path).status == 403
     end
 
     secretary = Fixtures.secretary_principal(fixture)
     Sessions.terminate_session(secretary.token)
-    assert {:error, {:redirect, %{to: "/"}}} = live(internal_conn(secretary.token), @path)
+    assert {:error, {:redirect, %{to: "/login"}}} = live(internal_conn(secretary.token), @path)
   end
 
   test "announces an empty agenda as a status", %{conn: conn} do

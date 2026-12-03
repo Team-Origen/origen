@@ -121,14 +121,14 @@ defmodule OrigenWeb.InternalAccountsIntegrationTest do
 
     test "non-administrator sessions are denied and redirected away",
          %{conn: conn, secretary: secretary, prof: prof} do
-      # Secretary is redirected
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn_for(secretary), @accounts_path)
+      # Secretary is denied before the LiveView mounts
+      assert get(conn_for(secretary), @accounts_path).status == 403
 
-      # Professional is redirected
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn_for(prof), @accounts_path)
+      # Professional is denied before the LiveView mounts
+      assert get(conn_for(prof), @accounts_path).status == 403
 
-      # Anonymous is redirected
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, @accounts_path)
+      # Anonymous is sent to the internal login
+      assert {:error, {:redirect, %{to: "/login"}}} = live(conn, @accounts_path)
     end
   end
 
@@ -350,7 +350,7 @@ defmodule OrigenWeb.InternalAccountsIntegrationTest do
         |> Plug.Conn.put_session(:internal_session_token, prof_token)
         |> get("/profesional/agenda")
 
-      assert expired_conn.status == 401
+      assert expired_conn.status == 302
 
       # 5. Verify Immediate Cutoff of New Bookings across ALL 3 channels
       # Channel A: Patient Autonomous Booking
@@ -483,7 +483,7 @@ defmodule OrigenWeb.InternalAccountsIntegrationTest do
         |> Plug.Test.init_test_session(%{})
         |> Plug.Conn.put_session(:internal_session_token, sec_token)
 
-      assert {:error, {:redirect, %{to: "/"}}} = live(sec_conn, "/secretaria/pacientes")
+      assert {:error, {:redirect, %{to: "/login"}}} = live(sec_conn, "/secretaria/pacientes")
     end
   end
 

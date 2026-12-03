@@ -122,7 +122,7 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
       |> recycle()
       |> get(https("/administrador/cuentas"))
 
-    assert redirected_to(conn) == "/"
+    assert redirected_to(conn) == "/login"
     assert session_count(account.id) == 0
   end
 

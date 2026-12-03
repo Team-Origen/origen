@@ -176,7 +176,7 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
     admin = Fixtures.admin_principal(context.fixture)
 
     assert get(internal_conn(admin), "/profesional/agenda").status == 403
-    assert {:error, {:redirect, _}} = live(internal_conn(admin), "/secretaria/agenda")
+    assert get(internal_conn(admin), "/secretaria/agenda").status == 403
 
     assert {:error, :unauthorized} = Booking.get_payment(admin, id)
   end

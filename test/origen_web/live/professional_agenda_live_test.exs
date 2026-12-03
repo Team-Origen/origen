@@ -195,7 +195,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
     end
 
     test "patient view retains professional-only access", %{conn: conn, sec_token: token} do
-      assert get(conn, ~p"/profesional/agenda/crear").status == 401
+      assert get(conn, ~p"/profesional/agenda/crear").status == 302
       assert get(put_internal_session(conn, token), ~p"/profesional/agenda/crear").status == 403
     end
   end
@@ -418,10 +418,10 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
   end
 
   describe "autenticación y autorización (Issue #80)" do
-    test "usuario no autenticado es rechazado con 401", %{conn: conn} do
+    test "usuario no autenticado es redirigido al login", %{conn: conn} do
       conn = get(conn, ~p"/profesional/agenda")
-      assert conn.status == 401
-      assert conn.resp_body == "Unauthorized"
+      assert conn.status == 302
+      assert redirected_to(conn) == "/login"
     end
 
     test "usuario con rol secretaria es rechazado con 403", %{conn: conn, sec_token: sec_token} do
@@ -431,7 +431,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
         |> get(~p"/profesional/agenda")
 
       assert conn.status == 403
-      assert conn.resp_body == "Forbidden"
+      assert conn.resp_body =~ "permiso"
     end
 
     test "usuario con rol administrador es rechazado con 403", %{
@@ -444,7 +444,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
         |> get(~p"/profesional/agenda")
 
       assert conn.status == 403
-      assert conn.resp_body == "Forbidden"
+      assert conn.resp_body =~ "permiso"
     end
 
     test "profesional autenticado accede exitosamente a la agenda", %{
@@ -994,7 +994,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       assert conn.status == 403
     end
 
-    assert get(build_conn(), "/profesional/solicitudes").status == 401
+    assert get(build_conn(), "/profesional/solicitudes").status == 302
   end
 
   test "stale requests cannot be resolved twice and refresh the pending list", ctx do

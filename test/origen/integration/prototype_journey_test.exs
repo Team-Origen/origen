@@ -392,9 +392,9 @@ defmodule Origen.Integration.PrototypeJourneyTest do
     end
 
     test "protección de seguridad web: rechaza accesos anónimos o no profesionales a la agenda" do
-      # Sin sesión -> 401
+      # Sin sesión -> login
       conn_anon = get(build_conn(), ~p"/profesional/agenda")
-      assert conn_anon.status == 401
+      assert redirected_to(conn_anon) == "/login"
 
       # Con rol secretaria -> 403
       sec_id = insert_internal_account("sec@clinicaorigen.test", "secretary")

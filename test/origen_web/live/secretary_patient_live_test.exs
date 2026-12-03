@@ -18,7 +18,7 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
 
   describe "mount authorization" do
     test "redirects unauthenticated visitors to the home page" do
-      assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), @path)
+      assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), @path)
     end
 
     test "redirects internal roles without explicit operational access (administrator and professional)" do
@@ -27,7 +27,7 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
           build_conn()
           |> log_in_internal_account(insert_active_internal_account!(role))
 
-        assert {:error, {:redirect, %{to: "/"}}} = live(conn, @path)
+        assert get(conn, @path).status == 403
       end
     end
 

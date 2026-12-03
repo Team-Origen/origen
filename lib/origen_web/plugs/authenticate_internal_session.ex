@@ -8,6 +8,8 @@ defmodule OrigenWeb.Plugs.AuthenticateInternalSession do
 
   import Plug.Conn
 
+  @browser_methods ["GET", "HEAD"]
+
   alias Origen.Sessions
 
   @behaviour Plug
@@ -17,23 +19,30 @@ defmodule OrigenWeb.Plugs.AuthenticateInternalSession do
   def init(opts), do: opts
 
   @impl Plug
-  def call(conn, _opts) do
-    with {:ok, token} <- session_token(conn),
-         {:ok, session} <- Sessions.touch_session(token) do
-      conn
-      |> assign(:current_internal_session, session)
-      |> assign(:current_account_id, session.account_id)
-      |> assign(:current_role, session.role)
-    else
-      _unauthenticated -> reject(conn)
+  def call(conn, opts) do
+    case session_token(conn) do
+      {transport, {:ok, token}} ->
+        case Sessions.touch_session(token) do
+          {:ok, session} ->
+            conn
+            |> assign(:current_internal_session, session)
+            |> assign(:current_account_id, session.account_id)
+            |> assign(:current_role, session.role)
+
+          _unauthenticated ->
+            reject(conn, transport, opts)
+        end
+
+      {transport, _unauthenticated} ->
+        reject(conn, transport, opts)
     end
   end
 
   defp session_token(conn) do
     case get_req_header(conn, "authorization") do
-      [] -> valid_token(get_session(conn, @session_key))
-      [authorization] -> bearer_token(authorization)
-      _multiple_headers -> {:error, :unauthenticated}
+      [] -> {:browser, valid_token(get_session(conn, @session_key))}
+      [authorization] -> {:bearer, bearer_token(authorization)}
+      _multiple_headers -> {:bearer, {:error, :unauthenticated}}
     end
   end
 
@@ -54,10 +63,20 @@ defmodule OrigenWeb.Plugs.AuthenticateInternalSession do
   defp valid_token(token) when is_binary(token) and byte_size(token) > 0, do: {:ok, token}
   defp valid_token(_token), do: {:error, :unauthenticated}
 
-  defp reject(conn) do
-    conn
-    |> delete_session(@session_key)
-    |> send_resp(:unauthorized, "Unauthorized")
-    |> halt()
+  defp reject(conn, :browser, opts) do
+    conn = delete_session(conn, @session_key)
+
+    if Keyword.get(opts, :browser, false) and conn.method in @browser_methods do
+      conn
+      |> put_resp_header("location", "/login")
+      |> send_resp(:found, "")
+      |> halt()
+    else
+      unauthorized(conn)
+    end
   end
+
+  defp reject(conn, :bearer, _opts), do: conn |> delete_session(@session_key) |> unauthorized()
+
+  defp unauthorized(conn), do: conn |> send_resp(:unauthorized, "Unauthorized") |> halt()
 end

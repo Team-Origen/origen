@@ -103,7 +103,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
     conn: conn
   } do
     conn = internal_conn(conn, "secretary")
-    assert {:error, {:redirect, %{to: "/"}}} = live(conn, "/administrador/cuentas")
+    assert get(conn, "/administrador/cuentas").status == 403
   end
 
   test "synthetic secretary identity is also denied on administrator accounts screen", %{
@@ -117,7 +117,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
         current_user: %{"id" => principal.account_id, "role" => "secretary"}
       })
 
-    assert {:error, {:redirect, %{to: "/"}}} = live(forged_conn, "/administrador/cuentas")
+    assert {:error, {:redirect, %{to: "/login"}}} = live(forged_conn, "/administrador/cuentas")
   end
 
   test "administrator navigation only links to accounts and preserves its form", %{conn: conn} do
@@ -211,16 +211,16 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
     assert redirected_to(logged_out) == "/login"
     assert get_session(logged_out, :internal_session_token) == nil
     assert {:error, :unauthenticated} = Sessions.fetch_session(token)
-    assert response(get(recycle(logged_out), "/profesional/agenda"), 401)
+    assert response(get(recycle(logged_out), "/profesional/agenda"), 302)
 
     stale_conn = build_conn() |> init_test_session(%{internal_session_token: token})
-    assert response(get(stale_conn, "/profesional/ajustes"), 401)
+    assert response(get(stale_conn, "/profesional/ajustes"), 302)
   end
 
   test "unauthenticated navigation remains inaccessible", %{conn: conn} do
-    assert response(get(conn, "/profesional/agenda"), 401)
-    assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), "/secretaria/pacientes")
-    assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), "/administrador/cuentas")
+    assert response(get(conn, "/profesional/agenda"), 302)
+    assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), "/secretaria/pacientes")
+    assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), "/administrador/cuentas")
 
     assert {:error, {:redirect, %{to: "/paciente/acceso"}}} =
              live(build_conn(), "/paciente/turnos/reservar")
