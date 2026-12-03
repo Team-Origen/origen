@@ -5,6 +5,7 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
   alias Origen.Booking
   alias Origen.Booking.Appointment
   alias Origen.Repo
+  alias Origen.TestSupport.AppointmentLifecycleFixtures, as: Fixtures
   alias Origen.TestSupport.AppointmentLifecycleIntegrationHelpers, as: Helpers
 
   setup do
@@ -203,17 +204,27 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
         "09:00"
       )
 
+    attendance_now = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+
+    attendance_fixture = %{
+      professional_id: ctx.other_professional.id,
+      patient_id: ctx.other_patient.profile.id,
+      consultation_type_id: ctx.other_professional.type.id
+    }
+
     no_show =
-      Helpers.book_as_secretary!(
-        ctx,
-        ctx.other_patient,
-        ctx.other_professional,
-        ctx.date,
-        "10:00"
+      Fixtures.appointment!(attendance_fixture,
+        start_time: DateTime.add(attendance_now, -2, :hour),
+        status: "confirmed"
       )
 
+    attended_fixture = %{attendance_fixture | patient_id: ctx.patient.profile.id}
+
     attended =
-      Helpers.book_as_patient!(ctx, ctx.patient, ctx.other_professional, ctx.date, "11:00")
+      Fixtures.appointment!(attended_fixture,
+        start_time: DateTime.add(attendance_now, -1, :hour),
+        status: "confirmed"
+      )
 
     {:ok, secretary_view, secretary_html} =
       live(
@@ -313,8 +324,8 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
       })
 
     assert Enum.map(patient_history, &{&1.id, &1.status}) == [
-             {cancelled.id, "cancelled"},
-             {no_show.id, "no_show"}
+             {no_show.id, "no_show"},
+             {cancelled.id, "cancelled"}
            ]
   end
 

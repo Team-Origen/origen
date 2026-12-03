@@ -65,8 +65,9 @@ defmodule Origen.Booking.Lifecycle do
 
   Professionals are limited to their own agenda and secretaries may operate on
   any centre agenda. The appointment row is locked and the active session is
-  revalidated before the transition. No product time window or terminal
-  correction workflow is applied.
+  revalidated before the transition. Attendance is available from the persisted
+  start, and no-show is available from the persisted end, using the server clock.
+  No terminal correction workflow is applied.
   """
   @spec record_attendance(
           map() | InternalSession.t(),
@@ -153,6 +154,14 @@ defmodule Origen.Booking.Lifecycle do
       appointment = lock_appointment!(appointment_id)
       authorize_scope!(actor, appointment)
       ensure_attendance_allowed!(appointment)
+
+      now =
+        case resolve_now(options) do
+          {:ok, value} -> value
+          {:error, reason} -> Repo.rollback(reason)
+        end
+
+      ensure_attendance_time!(appointment, outcome, now)
 
       updated =
         appointment
@@ -242,6 +251,18 @@ defmodule Origen.Booking.Lifecycle do
 
   defp ensure_attendance_allowed!(%Appointment{status: "confirmed"}), do: :ok
   defp ensure_attendance_allowed!(_appointment), do: Repo.rollback(:invalid_status_transition)
+
+  defp ensure_attendance_time!(%Appointment{start_time: start_time}, :attended, now) do
+    if DateTime.compare(now, start_time) in [:eq, :gt],
+      do: :ok,
+      else: Repo.rollback(:attendance_not_available)
+  end
+
+  defp ensure_attendance_time!(%Appointment{end_time: end_time}, :no_show, now) do
+    if DateTime.compare(now, end_time) in [:eq, :gt],
+      do: :ok,
+      else: Repo.rollback(:attendance_not_available)
+  end
 
   defp attendance_audit_event(:attended), do: "appointment_attended"
   defp attendance_audit_event(:no_show), do: "appointment_no_show"

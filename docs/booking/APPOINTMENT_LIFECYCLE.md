@@ -79,15 +79,17 @@ change occupancy, or write appointment metadata or audit rows.
 authenticated internal principal. A Professional may act only on the own agenda;
 a Secretary may act on any centre agenda. The operation revalidates the active
 session, locks the appointment, requires the current status to be `confirmed`,
-and stores either `attended` or `no_show`.
+compares the persisted boundaries against the server clock, and stores either
+`attended` or `no_show`. `attended` is start-inclusive; `no_show` is end-inclusive.
 
-There is intentionally no product time window and no terminal correction workflow
-in this slice. `requested`, `expired`, `cancelled`, `attended`, and `no_show`
-appointments reject the operation without changing state, metadata, occupancy,
-history, relationship data, or audit. The status change and one minimized audit
-event (`appointment_attended` or `appointment_no_show`) commit atomically. No
-fine, notification, or other side effect is produced. Existing occupancy
-predicates remain authoritative for `attended` and `no_show`.
+There is no terminal correction workflow in this slice. `requested`, `expired`,
+`cancelled`, `attended`, and `no_show` appointments reject the operation without
+changing state, metadata, occupancy, history, relationship data, or audit. A
+confirmed appointment submitted before the applicable boundary is rejected with
+`:attendance_not_available` and the same invariants. The status change and one
+minimized audit event (`appointment_attended` or `appointment_no_show`) commit
+atomically. No fine, notification, or other side effect is produced. Existing
+occupancy predicates remain authoritative for `attended` and `no_show`.
 
 ## Operational history
 

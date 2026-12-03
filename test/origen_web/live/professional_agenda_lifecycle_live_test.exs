@@ -272,14 +272,14 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
   } do
     attended =
       Fixtures.appointment!(fixture,
-        start_time: DateTime.add(DateTime.utc_now(), 3600, :second),
+        start_time: DateTime.add(DateTime.utc_now(), -3600, :second),
         status: "confirmed"
       )
 
     no_show =
       Fixtures.appointment!(fixture,
         patient_profile_id: fixture.other_patient_id,
-        start_time: DateTime.add(DateTime.utc_now(), 7200, :second),
+        start_time: DateTime.add(DateTime.utc_now(), -7200, :second),
         status: "confirmed"
       )
 
@@ -299,7 +299,7 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
     assert Repo.get!(Appointment, no_show.id).status == "no_show"
 
     assert {:ok, history} = Booking.list_appointment_history(principal)
-    assert Enum.map(history, & &1.status) == ["attended", "no_show"]
+    assert Enum.map(history, & &1.status) == ["no_show", "attended"]
   end
 
   test "rejects attendance for requested and expired appointments without mutation", %{

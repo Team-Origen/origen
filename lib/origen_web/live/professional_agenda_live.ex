@@ -215,6 +215,10 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
   defp lifecycle_error_message(:invalid_attendance_outcome),
     do: "El resultado de asistencia no es válido."
 
+  defp lifecycle_error_message(:attendance_not_available),
+    do:
+      "Todavía no podés registrar este resultado: la asistencia se habilita al inicio y la ausencia al finalizar el turno."
+
   defp lifecycle_error_message(_reason),
     do: "No se pudo actualizar el ciclo del turno."
 
