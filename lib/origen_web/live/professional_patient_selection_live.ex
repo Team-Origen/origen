@@ -632,24 +632,17 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
               </button>
             </form>
 
-            <ul aria-label="Pacientes disponibles" class="space-y-3">
-              <li
-                :for={patient <- @patients}
-                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 p-4"
-              >
-                <div>
-                  <p class="font-semibold text-black">{patient.first_name} {patient.last_name}</p>
-                  <p class="text-sm text-stone-600">DNI {patient.document_number}</p>
-                </div>
-                <button
-                  id={"patient-#{patient.id}"}
-                  type="button"
-                  phx-click="select_patient"
-                  phx-value-id={patient.id}
-                  class="rounded-lg border border-[#0A3847] px-4 py-2 text-sm font-semibold text-black"
-                >Elegir</button>
-              </li>
-            </ul>
+            <ProfessionalBookingDemoSteps.selection_list
+              :let={patient}
+              items={@patients}
+              label="Pacientes disponibles"
+              id_prefix="patient"
+              select_event="select_patient"
+              selected_id={@selected && @selected.id}
+            >
+              <p class="font-semibold text-black">{patient.first_name} {patient.last_name}</p>
+              <p class="text-sm text-stone-600">DNI {patient.document_number}</p>
+            </ProfessionalBookingDemoSteps.selection_list>
 
             <div
               :if={@selected}
