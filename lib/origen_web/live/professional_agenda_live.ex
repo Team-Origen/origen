@@ -11,6 +11,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
 
   alias Origen.Booking
   alias OrigenWeb.Components.AgendaAppointmentCard
+  alias OrigenWeb.Components.AgendaAttendance
   alias OrigenWeb.Components.AppointmentState
 
   @lifecycle_statuses ~w(requested confirmed)
@@ -48,7 +49,10 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
             {:noreply, load_agenda(socket, parsed_date)}
 
           {:error, _} ->
-            {:noreply, assign(socket, error: :invalid_date, appointments: [], loading: false)}
+            {:noreply,
+             socket
+             |> assign(error: :invalid_date, appointments: [], loading: false)
+             |> AgendaAttendance.refresh_timing([], connected?(socket))}
         end
     end
   end
@@ -75,7 +79,10 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
          push_patch(socket, to: ~p"/profesional/agenda?date=#{Date.to_iso8601(parsed_date)}")}
 
       {:error, _} ->
-        {:noreply, assign(socket, error: :invalid_date, appointments: [], loading: false)}
+        {:noreply,
+         socket
+         |> assign(error: :invalid_date, appointments: [], loading: false)
+         |> AgendaAttendance.refresh_timing([], connected?(socket))}
     end
   end
 
@@ -193,6 +200,20 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
            ],
       do: {:noreply, socket}
 
+  @impl true
+  def handle_info({:agenda_attendance_refresh, generation}, socket) do
+    if generation == socket.assigns.attendance_timer_generation do
+      {:noreply,
+       AgendaAttendance.refresh_timing(
+         socket,
+         socket.assigns.appointments,
+         connected?(socket)
+       )}
+    else
+      {:noreply, socket}
+    end
+  end
+
   defp parse_appointment_id(id_str) do
     case Integer.parse(to_string(id_str)) do
       {id, ""} when id > 0 -> {:ok, id}
@@ -227,28 +248,34 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
 
     case Booking.get_professional_agenda(principal, %{date: date}) do
       {:ok, %{appointments: appointments}} ->
-        assign(socket,
+        socket
+        |> assign(
           date: date,
           appointments: appointments,
           error: nil,
           loading: false
         )
+        |> AgendaAttendance.refresh_timing(appointments, connected?(socket))
 
       {:error, :invalid_date} ->
-        assign(socket,
+        socket
+        |> assign(
           date: date,
           appointments: [],
           error: :invalid_date,
           loading: false
         )
+        |> AgendaAttendance.refresh_timing([], connected?(socket))
 
       {:error, _reason} ->
-        assign(socket,
+        socket
+        |> assign(
           date: date,
           appointments: [],
           error: :unavailable,
           loading: false
         )
+        |> AgendaAttendance.refresh_timing([], connected?(socket))
     end
   end
 
@@ -441,26 +468,11 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                     >
                       Cancelar con motivo
                     </button>
-                    <button
-                      :if={to_string(appt.status) == "confirmed"}
-                      type="button"
-                      phx-click="record_attendance"
-                      phx-value-appointment_id={appt.id}
-                      phx-value-outcome="attended"
-                      class="rounded-md border border-emerald-300 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2"
-                    >
-                      Marcar asistencia
-                    </button>
-                    <button
-                      :if={to_string(appt.status) == "confirmed"}
-                      type="button"
-                      phx-click="record_attendance"
-                      phx-value-appointment_id={appt.id}
-                      phx-value-outcome="no_show"
-                      class="rounded-md border border-amber-300 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2"
-                    >
-                      Marcar ausencia
-                    </button>
+                    <AgendaAttendance.actions
+                      appointment={appt}
+                      timezone={@organization_timezone}
+                      now={@current_time}
+                    />
                     <OrigenWeb.AppointmentPaymentComponent.detail_button
                       id={"view-turn-#{appt.id}"}
                       appointment_id={appt.id}

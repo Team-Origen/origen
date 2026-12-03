@@ -13,6 +13,7 @@ defmodule OrigenWeb.SecretaryAgendaLive do
 
   alias Origen.Appointments.Calendar, as: AppointmentCalendar
   alias Origen.Booking
+  alias OrigenWeb.Components.AgendaAttendance
   alias OrigenWeb.Components.AppointmentState
 
   @lifecycle_statuses ~w(requested confirmed)
@@ -67,8 +68,11 @@ defmodule OrigenWeb.SecretaryAgendaLive do
   @impl true
   def handle_event("change_date", %{"date" => date}, socket) do
     case Date.from_iso8601(date) do
-      {:ok, parsed_date} -> {:noreply, assign(socket, date: parsed_date) |> load_history()}
-      {:error, _} -> {:noreply, put_flash(socket, :error, "La fecha de la agenda no es válida.")}
+      {:ok, parsed_date} ->
+        {:noreply, assign(socket, date: parsed_date) |> load_history()}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "La fecha de la agenda no es válida.")}
     end
   end
 
@@ -145,6 +149,20 @@ defmodule OrigenWeb.SecretaryAgendaLive do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
+  @impl true
+  def handle_info({:agenda_attendance_refresh, generation}, socket) do
+    if generation == socket.assigns.attendance_timer_generation do
+      {:noreply,
+       AgendaAttendance.refresh_timing(
+         socket,
+         socket.assigns.appointments,
+         connected?(socket)
+       )}
+    else
+      {:noreply, socket}
+    end
+  end
+
   defp move_date(socket, days) do
     {:noreply, assign(socket, date: Date.add(socket.assigns.date, days)) |> load_history()}
   end
@@ -152,15 +170,21 @@ defmodule OrigenWeb.SecretaryAgendaLive do
   defp load_history(socket) do
     case Booking.list_appointment_history(socket.assigns.current_internal_session) do
       {:ok, history} ->
-        assign(socket,
+        appointments = Enum.filter(history, &same_date?(&1.start_time, socket.assigns.date))
+
+        socket
+        |> assign(
           history: history,
-          appointments: Enum.filter(history, &same_date?(&1.start_time, socket.assigns.date)),
+          appointments: appointments,
           history_error: nil,
           professional_names: professional_names()
         )
+        |> AgendaAttendance.refresh_timing(appointments, connected?(socket))
 
       {:error, _reason} ->
-        assign(socket, history: [], appointments: [], history_error: :unavailable)
+        socket
+        |> assign(history: [], appointments: [], history_error: :unavailable)
+        |> AgendaAttendance.refresh_timing([], connected?(socket))
     end
   end
 
@@ -378,22 +402,12 @@ defmodule OrigenWeb.SecretaryAgendaLive do
                   phx-value-appointment_id={appointment.id}
                   class="rounded-md border border-rose-300 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"
                 >Cancelar con motivo</button>
-                <button
-                  :if={to_string(appointment.status) == "confirmed"}
-                  type="button"
-                  phx-click="record_attendance"
-                  phx-value-appointment_id={appointment.id}
-                  phx-value-outcome="attended"
-                  class="rounded-md border border-emerald-300 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
-                >Marcar asistencia</button>
-                <button
-                  :if={to_string(appointment.status) == "confirmed"}
-                  type="button"
-                  phx-click="record_attendance"
-                  phx-value-appointment_id={appointment.id}
-                  phx-value-outcome="no_show"
-                  class="rounded-md border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50"
-                >Marcar ausencia</button>
+                <AgendaAttendance.actions
+                  appointment={appointment}
+                  timezone={@organization_timezone}
+                  now={@current_time}
+                  variant={:secretary}
+                />
                 <OrigenWeb.AppointmentPaymentComponent.detail_button
                   id={"view-turn-#{appointment.id}"}
                   appointment_id={appointment.id}
