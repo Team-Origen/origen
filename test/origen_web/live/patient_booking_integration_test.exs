@@ -1,6 +1,8 @@
 defmodule OrigenWeb.PatientBookingIntegrationTest do
   use OrigenWeb.LiveViewCase, async: false
 
+  import OrigenWeb.PatientBookingWizardHelpers
+
   alias Origen.{Availability, Booking, ConsultationTypes, PatientAccess, Patients, Repo, Sessions}
   alias Origen.Appointments.{Calendar, DatabaseCalendar}
   alias Origen.ConsultationTypes.DatabaseCatalog
@@ -60,11 +62,12 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     conn = authenticated_conn!(email)
 
     booking_date = next_weekday(Date.utc_today(), 2)
-    {:ok, view, html} = live(conn, ~p"/paciente/turnos/crear")
+    {:ok, view, _initial_html} = live(conn, ~p"/paciente/turnos/crear")
+    html = advance_patient_booking(view)
 
-    assert html =~ "Calendario de Reservas"
+    assert html =~ "Crear turno"
     assert html =~ "Sofía Martínez"
-    assert html =~ "Consulta general (30 min)"
+    assert html =~ "30 minutos"
     assert profile.phone_verified == false
 
     assert render_change(view, "change_date", %{"date" => Date.to_iso8601(booking_date)}) =~
@@ -79,9 +82,10 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     assert slot
 
     view
-    |> element(~s(button[phx-value-slot_id="#{slot.id}"]))
+    |> element(~s(button[phx-value-id="#{slot.id}"]))
     |> render_click()
 
+    review_patient_booking(view)
     html = render_click(view, "confirm_booking")
     assert html =~ "Turno confirmado"
     assert html =~ "Consulta general"
@@ -124,6 +128,7 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     booking_date = Date.add(Date.utc_today(), 1)
 
     {:ok, view, _html} = live(conn, ~p"/paciente/turnos/crear")
+    _ = advance_patient_booking(view)
     render_change(view, "change_date", %{"date" => Date.to_iso8601(booking_date)})
 
     {:ok, schedule} =
@@ -135,9 +140,10 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     assert slot
 
     view
-    |> element(~s(button[phx-value-slot_id="#{slot.id}"]))
+    |> element(~s(button[phx-value-id="#{slot.id}"]))
     |> render_click()
 
+    review_patient_booking(view)
     html = render_click(view, "confirm_booking")
     assert html =~ "Solicitud enviada"
     assert html =~ "Pendiente de aprobación"
@@ -167,6 +173,7 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     booking_date = next_weekday(Date.utc_today(), 3)
 
     {:ok, view, _html} = live(conn, ~p"/paciente/turnos/crear")
+    _ = advance_patient_booking(view)
     render_change(view, "change_date", %{"date" => Date.to_iso8601(booking_date)})
 
     {:ok, schedule} =
@@ -178,7 +185,7 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     assert slot
 
     view
-    |> element(~s(button[phx-value-slot_id="#{slot.id}"]))
+    |> element(~s(button[phx-value-id="#{slot.id}"]))
     |> render_click()
 
     assert {:ok, _} =
@@ -189,6 +196,7 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
                slot: slot
              })
 
+    review_patient_booking(view)
     html = render_click(view, "confirm_booking")
     assert html =~ "Ese horario ya no está disponible"
     refute has_element?(view, "#booking-result")

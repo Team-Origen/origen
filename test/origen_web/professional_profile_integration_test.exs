@@ -2,6 +2,8 @@ defmodule OrigenWeb.ProfessionalProfileIntegrationTest do
   use OrigenWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import OrigenWeb.PatientBookingWizardHelpers
+
   alias Origen.{Availability, ConsultationTypes, Patients, ProfessionalProfiles, Sessions}
   alias Origen.Appointments.{Calendar, DatabaseCalendar}
 
@@ -123,21 +125,23 @@ defmodule OrigenWeb.ProfessionalProfileIntegrationTest do
     refute has_element?(summary, "#profile-patient-preview", "PRIVADA-001/X")
 
     patient_conn = patient_conn!()
-    {:ok, calendar, html} = live(patient_conn, "/paciente/turnos/crear")
-    assert html =~ "Sofía Martínez - Cardiología"
-    assert html =~ "Consulta integrada (60 min)"
+    {:ok, calendar, _initial_html} = live(patient_conn, "/paciente/turnos/crear")
+    html = advance_patient_booking(calendar)
+    assert html =~ "Sofía Martínez · Cardiología"
+    assert html =~ "60 minutos"
     refute html =~ "PRIVADA-001/X"
     date = Date.add(Date.utc_today(), 2)
-    calendar |> form("#date-form", date: Date.to_iso8601(date)) |> render_change()
+    calendar |> form("#booking-date-form", date: Date.to_iso8601(date)) |> render_change()
     slot = "SLOT-#{date}-0920"
-    assert has_element?(calendar, "button[phx-value-slot_id='#{slot}']")
-    calendar |> element("button[phx-value-slot_id='#{slot}']") |> render_click()
+    assert has_element?(calendar, "button[phx-value-id='#{slot}']")
+    calendar |> element("button[phx-value-id='#{slot}']") |> render_click()
     assert render(calendar) =~ "09:20 a 10:20"
     assert render(calendar) =~ "Sofía Martínez"
+    review_patient_booking(calendar)
     calendar |> element("button[phx-click='confirm_booking']") |> render_click()
     assert render(calendar) =~ "Turno ID:"
     assert render(calendar) =~ "Consulta integrada"
-    assert render(calendar) =~ "21500.50"
+    assert render(calendar) =~ "ARS 21.500,50"
 
     assert {:ok, schedule} =
              Calendar.get_daily_schedule(to_string(principal.account_id), date,
@@ -147,11 +151,14 @@ defmodule OrigenWeb.ProfessionalProfileIntegrationTest do
     assert is_list(schedule.slots)
 
     # Horizon stays real, rather than falling back to the demo calendar.
+    calendar |> element("#book-another") |> render_click()
+    advance_patient_booking(calendar)
+
     render_change(calendar, "change_date", %{
       "date" => Date.to_iso8601(Date.add(Date.utc_today(), 15))
     })
 
-    refute has_element?(calendar, "button[phx-click='select_slot']")
+    refute has_element?(calendar, "button[phx-click='select_booking_slot']")
 
     # Losing a required datum removes this account from a fresh Patient list,
     # but never erases its settings or existing appointments.
@@ -162,11 +169,7 @@ defmodule OrigenWeb.ProfessionalProfileIntegrationTest do
     |> render_submit()
 
     {:ok, without_profile, _} = live(patient_conn, "/paciente/turnos/crear")
-
-    refute has_element?(
-             without_profile,
-             "#professional-form option[value='#{principal.account_id}']"
-           )
+    refute has_element?(without_profile, "#professional-#{principal.account_id}")
 
     assert {:ok, ^catalog} = ConsultationTypes.get_own_configuration(principal)
     assert {:ok, ^availability} = Availability.get_own_configuration(principal)
@@ -180,7 +183,8 @@ defmodule OrigenWeb.ProfessionalProfileIntegrationTest do
     editor = open_editor(conn)
     editor |> form("#profile-form", profile: @profile) |> render_submit()
     {:ok, calendar, _} = live(patient_conn!(), "/paciente/turnos/crear")
-    assert has_element?(calendar, "#professional-form option[value='#{principal.account_id}']")
+    assert has_element?(calendar, "#professional-#{principal.account_id}", "Elegir")
+    advance_patient_booking(calendar)
 
     assert has_element?(
              calendar,
@@ -188,9 +192,10 @@ defmodule OrigenWeb.ProfessionalProfileIntegrationTest do
              "No hay tipos de consulta disponibles"
            )
 
-    refute has_element?(calendar, "button[phx-click='select_slot']")
+    refute has_element?(calendar, "button[phx-click='select_booking_slot']")
     refute has_element?(calendar, "#type-form option")
     render_change(calendar, "change_prof", %{"prof_id" => to_string(principal.account_id)})
+    advance_patient_booking(calendar)
     assert has_element?(calendar, "#patient-catalog-empty")
     render_click(calendar, "confirm_booking", %{})
     refute render(calendar) =~ "Turno ID:"
@@ -201,6 +206,7 @@ defmodule OrigenWeb.ProfessionalProfileIntegrationTest do
     editor |> form("#profile-form", profile: @profile) |> render_submit()
     Application.put_env(:origen, :consultation_type_catalog_adapter, UnavailableCatalog)
     {:ok, calendar, _} = live(patient_conn!(), "/paciente/turnos/crear")
+    _ = advance_patient_booking(calendar)
 
     assert has_element?(
              calendar,
@@ -209,7 +215,7 @@ defmodule OrigenWeb.ProfessionalProfileIntegrationTest do
            )
 
     refute has_element?(calendar, "#type-form option")
-    refute has_element?(calendar, "button[phx-click='select_slot']")
+    refute has_element?(calendar, "button[phx-click='select_booking_slot']")
   end
 
   test "forged owner identifiers cannot read or mutate another profile through the editor", %{
