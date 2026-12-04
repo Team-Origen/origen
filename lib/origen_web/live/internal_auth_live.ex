@@ -11,7 +11,7 @@ defmodule OrigenWeb.InternalAuthLive do
   def on_mount(:ensure_authenticated, _params, session, socket) do
     case authenticate(session, socket) do
       {:ok, authenticated_socket} -> {:cont, authenticated_socket}
-      {:error, unauthenticated_socket} -> deny(unauthenticated_socket)
+      {:error, unauthenticated_socket} -> deny_unauthenticated(unauthenticated_socket)
     end
   end
 
@@ -29,10 +29,30 @@ defmodule OrigenWeb.InternalAuthLive do
         {:cont, assign(authenticated_socket, :current_professional_identity, identity)}
 
       {:ok, authenticated_socket} ->
-        deny(authenticated_socket)
+        deny_authorization(authenticated_socket)
 
       {:error, unauthenticated_socket} ->
-        deny(unauthenticated_socket)
+        deny_unauthenticated(unauthenticated_socket)
+    end
+  end
+
+  def on_mount(role, _params, session, socket)
+      when role in [:ensure_secretary, :ensure_administrator] do
+    expected_role =
+      case role do
+        :ensure_secretary -> :secretary
+        :ensure_administrator -> :administrator
+      end
+
+    case authenticate(session, socket) do
+      {:ok, %{assigns: %{current_role: ^expected_role}} = authenticated_socket} ->
+        {:cont, authenticated_socket}
+
+      {:ok, authenticated_socket} ->
+        deny_authorization(authenticated_socket)
+
+      {:error, unauthenticated_socket} ->
+        deny_unauthenticated(unauthenticated_socket)
     end
   end
 
@@ -55,5 +75,6 @@ defmodule OrigenWeb.InternalAuthLive do
 
   defp session_token(_session), do: nil
 
-  defp deny(socket), do: {:halt, redirect(socket, to: "/")}
+  defp deny_unauthenticated(socket), do: {:halt, redirect(socket, to: "/login")}
+  defp deny_authorization(socket), do: {:halt, redirect(socket, to: "/")}
 end

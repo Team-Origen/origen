@@ -58,7 +58,7 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
         "/profesional/agenda?date=#{Date.to_iso8601(ctx.date)}"
       )
 
-    assert agenda_html =~ "Solicitado"
+    assert agenda_html =~ "Pendiente de aprobación"
 
     assert has_element?(
              professional_view,
@@ -274,8 +274,8 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
       "outcome" => "attended"
     })
 
-    assert render(secretary_view) =~ "No se pudo actualizar el ciclo del turno."
-    assert render(professional_view) =~ "No se pudo actualizar el ciclo del turno."
+    assert render(secretary_view) =~ "Todavía no podés registrar este resultado"
+    assert render(professional_view) =~ "Todavía no podés registrar este resultado"
     assert Repo.get!(Appointment, no_show.id).status == "confirmed"
     assert Repo.get!(Appointment, attended.id).status == "confirmed"
     assert audit_count(no_show.id, "appointment_no_show") == 0

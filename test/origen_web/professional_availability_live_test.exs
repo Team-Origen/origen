@@ -60,7 +60,7 @@ defmodule OrigenWeb.ProfessionalAvailabilityLiveTest do
 
   test "rejects anonymous and wrong-role access at the professional route" do
     anonymous_conn = get(build_conn(), @path)
-    assert response(anonymous_conn, 401) == "Unauthorized"
+    assert response(anonymous_conn, 302) == ""
 
     for role <- [:administrator, :secretary] do
       wrong_role_conn =
@@ -68,7 +68,7 @@ defmodule OrigenWeb.ProfessionalAvailabilityLiveTest do
         |> log_in_internal_account(insert_active_internal_account!(role))
         |> get(@path)
 
-      assert response(wrong_role_conn, 403) == "Forbidden"
+      assert response(wrong_role_conn, 403) =~ "permiso"
     end
   end
 

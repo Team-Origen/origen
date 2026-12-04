@@ -3,6 +3,7 @@ defmodule OrigenWeb.PatientAppointmentsLive do
 
   alias Origen.Appointments.Calendar, as: AppointmentCalendar
   alias Origen.Booking
+  alias OrigenWeb.Components.AppointmentState
 
   @cancellable_statuses ~w(requested confirmed)
 
@@ -123,24 +124,6 @@ defmodule OrigenWeb.PatientAppointmentsLive do
       DateTime.compare(appointment.start_time, now) == :gt
   end
 
-  defp status_label("requested"), do: "Pendiente de aprobación"
-  defp status_label("confirmed"), do: "Confirmado"
-  defp status_label("expired"), do: "Vencido"
-  defp status_label("cancelled"), do: "Cancelado"
-  defp status_label("attended"), do: "Asistió"
-  defp status_label("no_show"), do: "No asistió"
-  defp status_label(_status), do: "Estado no disponible"
-
-  defp status_class("confirmed"), do: "bg-emerald-100 text-emerald-800"
-  defp status_class("requested"), do: "bg-amber-100 text-amber-800"
-  defp status_class("expired"), do: "bg-stone-200 text-stone-700"
-  defp status_class("cancelled"), do: "bg-red-100 text-red-800"
-
-  defp status_class(status) when status in ["attended", "no_show"],
-    do: "bg-blue-100 text-blue-800"
-
-  defp status_class(_status), do: "bg-stone-100 text-stone-700"
-
   defp cancellation_origin_label("professional"), do: "Profesional"
   defp cancellation_origin_label("secretary"), do: "Secretaría"
   defp cancellation_origin_label("patient"), do: "Paciente"
@@ -174,6 +157,7 @@ defmodule OrigenWeb.PatientAppointmentsLive do
 
         <div
           :if={@feedback}
+          id="patient-appointments-feedback"
           role={if elem(@feedback, 0) == :ok, do: "status", else: "alert"}
           class={
             if elem(@feedback, 0) == :ok,
@@ -243,9 +227,7 @@ defmodule OrigenWeb.PatientAppointmentsLive do
                   </p>
                 </div>
 
-                <span class={"inline-flex w-fit rounded-full px-3 py-1 text-xs font-semibold #{status_class(appointment.status)}"}>
-                  {status_label(appointment.status)}
-                </span>
+                <AppointmentState.badge status={appointment.status} />
               </div>
 
               <div class="mt-4 grid gap-3 border-t border-stone-100 pt-4 text-sm sm:grid-cols-2">
@@ -257,9 +239,10 @@ defmodule OrigenWeb.PatientAppointmentsLive do
                   </p>
                   <p>
                     <span class="block text-xs font-semibold uppercase tracking-wide text-stone-500">Estado de pago</span>
-                    <span id={"patient-payment-state-#{appointment.id}"} class="text-stone-800">
-                      {if payment.payment_status == "paid", do: "Pagado", else: "Pendiente"}
-                    </span>
+                    <AppointmentState.payment_badge
+                      id={"patient-payment-state-#{appointment.id}"}
+                      status={payment.payment_status}
+                    />
                   </p>
                 <% else %>
                   <p class="text-stone-600">Precio y estado de pago no disponibles.</p>

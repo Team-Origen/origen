@@ -4,6 +4,7 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
 
   alias Origen.Booking
   alias OrigenWeb.Components.AgendaAppointmentCard
+  alias OrigenWeb.Components.AppointmentState
 
   @impl true
   def mount(_params, _session, socket) do
@@ -186,6 +187,7 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
         <%= if is_nil(@error) and @appointments == [] do %>
           <div
             id="requests-empty-state"
+            role="status"
             class="bg-white border border-stone-200 rounded-xl p-10 text-center space-y-3 shadow-sm"
           >
             <.icon name="hero-calendar" class="w-12 h-12 text-stone-400 mx-auto" />
@@ -205,7 +207,6 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
           role="list"
         >
           <%= for appt <- @appointments do %>
-            <% {status_label, status_classes} = status_badge(appt.status) %>
             <AgendaAppointmentCard.card id={"appointment-#{appt.id}"}>
               <:appointment>
                 <time
@@ -219,9 +220,7 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
                       @organization_timezone
                     )}
                   </span>
-                  <span class={"text-xs font-semibold px-2.5 py-0.5 rounded-full border " <> status_classes}>
-                    {status_label}
-                  </span>
+                  <AppointmentState.badge status={appt.status} />
                 </div>
 
                 <p class="text-xs sm:text-sm font-medium text-stone-700">
@@ -283,19 +282,6 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
 
   defp format_datetime(%DateTime{} = dt, timezone) do
     dt |> DateTime.shift_zone!(timezone) |> Calendar.strftime("%d/%m/%Y %H:%M")
-  end
-
-  defp status_badge(status) do
-    case to_string(status) do
-      "reserved" -> {"Reservado", "bg-sky-50 text-sky-700 border-sky-200"}
-      "confirmed" -> {"Confirmado", "bg-emerald-50 text-emerald-700 border-emerald-200"}
-      "attended" -> {"Atendido", "bg-stone-100 text-stone-700 border-stone-300"}
-      "expired" -> {"Vencido", "bg-stone-100 text-stone-700 border-stone-300"}
-      "cancelled" -> {"Cancelado", "bg-rose-50 text-rose-700 border-rose-200"}
-      "no_show" -> {"Ausente", "bg-amber-50 text-amber-700 border-amber-200"}
-      "requested" -> {"Solicitado", "bg-indigo-50 text-indigo-700 border-indigo-200"}
-      other -> {String.capitalize(other), "bg-stone-50 text-stone-700 border-stone-200"}
-    end
   end
 
   defp format_document_type(type) do

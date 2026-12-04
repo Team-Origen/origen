@@ -103,7 +103,10 @@ defmodule Origen.Booking.AppointmentTest do
     |> Repo.insert!()
 
     assert {:ok, _} =
-             Booking.cancel_appointment(principal, original.id, reason: "Cambio solicitado")
+             Booking.cancel_appointment(principal, original.id,
+               reason: "Cambio solicitado",
+               now: DateTime.add(original.start_time, -1, :second)
+             )
 
     Repo.query!(
       "UPDATE patient_profiles SET phone = '+5491100000000', phone_verified = true WHERE id = $1",

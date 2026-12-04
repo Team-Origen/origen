@@ -339,14 +339,13 @@ defmodule OrigenWeb.PatientManagementLiveTest do
   } do
     fixture = Fixtures.context!()
 
-    assert {:error, {:redirect, %{to: "/"}}} =
+    assert {:error, {:redirect, %{to: "/login"}}} =
              live(build_conn(), "/secretaria/pacientes/#{fixture.patient.profile.id}")
 
-    assert {:error, {:redirect, %{to: "/"}}} =
-             live(
-               internal_conn(fixture.administrator.token),
-               "/secretaria/pacientes/#{fixture.patient.profile.id}"
-             )
+    assert get(
+             internal_conn(fixture.administrator.token),
+             "/secretaria/pacientes/#{fixture.patient.profile.id}"
+           ).status == 403
 
     assert get(
              internal_conn(fixture.secretary.token),

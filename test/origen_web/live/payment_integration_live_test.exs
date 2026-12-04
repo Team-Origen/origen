@@ -205,7 +205,7 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
     admin = Fixtures.admin_principal(context.fixture)
 
     assert get(internal_conn(admin), "/profesional/agenda").status == 403
-    assert {:error, {:redirect, _}} = live(internal_conn(admin), "/secretaria/agenda")
+    assert get(internal_conn(admin), "/secretaria/agenda").status == 403
 
     assert {:error, :unauthorized} = Booking.get_payment(admin, id)
   end
@@ -246,6 +246,7 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
            )
 
     assert has_element?(view, "#view-turn-#{id}.border-sky-300.text-sky-700")
+    assert has_element?(view, "#view-turn-#{id}[aria-haspopup='dialog']")
     assert has_element?(view, "#cancel-appointment-#{id}", "Cancelar con motivo")
     assert has_element?(view, "#appointment-#{id} [phx-value-outcome='attended']")
     assert has_element?(view, "#appointment-#{id} [phx-value-outcome='no_show']")
@@ -256,9 +257,14 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
     assert has_element?(
              view,
-             "#turn-detail[role='dialog'][aria-modal='true']",
+             "#turn-detail[role='dialog'][aria-modal='true'][aria-labelledby='detail-title'][phx-hook='Phoenix.FocusWrap']",
              "Detalle del turno"
            )
+
+    assert has_element?(view, "#turn-detail-start[tabindex='0'][aria-hidden='true']")
+    assert has_element?(view, "#turn-detail-end[tabindex='0'][aria-hidden='true']")
+    assert has_element?(view, "#turn-detail[phx-window-keydown][phx-key='Escape']")
+    assert has_element?(view, "#close-turn-detail[aria-label='Cerrar detalle']")
 
     assert has_element?(view, "#detail-schedule", "30 min")
     assert has_element?(view, "#detail-status", "Confirmado")

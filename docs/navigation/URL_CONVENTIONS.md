@@ -96,6 +96,8 @@ Administrador no recibe acceso a pacientes, agendas, pagos, resumen económico n
 | `GET /admin/activate`, `POST /admin/activate` | `/administrador/activar` | Destino en español para la activación especial del Administrador inicial. |
 | `POST /admin/activate/exchange` | `/administrador/activar/intercambiar` | Paso técnico de esa activación. |
 
+Una visita GET o HEAD a una página interna protegida sin una sesión interna vigente se redirige a `/login`, sin guardar un destino de retorno. Una cuenta con sesión vigente y rol no autorizado recibe `403` en lugar de ir al ingreso. Esta diferencia no cambia los permisos, los rechazos de credenciales Bearer ni la sesión del Paciente.
+
 La traducción de activación no permite cambiar su autenticación, tokens ni protección CSRF. Su compatibilidad debe resolverse conservando el mecanismo existente, no rediseñándolo.
 
 ## Compatibilidad y alcance de la implementación

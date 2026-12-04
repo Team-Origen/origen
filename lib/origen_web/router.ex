@@ -19,11 +19,19 @@ defmodule OrigenWeb.Router do
   end
 
   pipeline :require_internal_session do
-    plug OrigenWeb.Plugs.AuthenticateInternalSession
+    plug OrigenWeb.Plugs.AuthenticateInternalSession, browser: true
   end
 
   pipeline :require_professional do
-    plug OrigenWeb.Plugs.RequireInternalRole, roles: [:professional]
+    plug OrigenWeb.Plugs.RequireInternalRole, roles: [:professional], browser: true
+  end
+
+  pipeline :require_secretary do
+    plug OrigenWeb.Plugs.RequireInternalRole, roles: [:secretary], browser: true
+  end
+
+  pipeline :require_administrator do
+    plug OrigenWeb.Plugs.RequireInternalRole, roles: [:administrator], browser: true
   end
 
   scope "/", OrigenWeb do
@@ -48,35 +56,14 @@ defmodule OrigenWeb.Router do
     post "/admin/activate/exchange", AdminActivationController, :exchange
     post "/admin/activate", AdminActivationController, :create
 
-    get "/admin/internal", LegacyUrlController, :accounts
     get "/access", LegacyUrlController, :access
     get "/patient/calendar", LegacyUrlController, :booking
     get "/patient/phone/verify", LegacyUrlController, :phone
-
-    live "/administrador/cuentas", AdminInternalLive, :index
-    live "/secretaria/pacientes", SecretaryPatientLive, :index
-
-    live_session :secretary_patient_management,
-      on_mount: [{OrigenWeb.InternalAuthLive, :ensure_authenticated}] do
-      live "/secretaria/pacientes/:id", PatientManagementLive, :secretary_detail
-    end
-
-    live "/secretaria/agenda", SecretaryAgendaLive, :index
-
-    live_session :secretary_history,
-      on_mount: [{OrigenWeb.InternalAuthLive, :ensure_authenticated}] do
-      live "/secretaria/agenda/historial", OperationalHistoryLive, :secretary
-    end
 
     live "/paciente/acceso", PatientAccessLive, :index
     get "/paciente/acceso/verificar", PatientAccessController, :verify
     post "/paciente/cerrar-sesion", PatientAccessController, :delete
     get "/access/verify", PatientAccessController, :verify
-
-    live_session :secretary_summary,
-      on_mount: [{OrigenWeb.InternalAuthLive, :ensure_authenticated}] do
-      live "/secretaria/resumen-economico", EconomicSummaryLive, :secretary
-    end
 
     live_session :patient_access,
       on_mount: [{OrigenWeb.PatientSessionAuthLive, :ensure_authenticated}] do
@@ -88,6 +75,43 @@ defmodule OrigenWeb.Router do
     live_session :patient_profile_edit,
       on_mount: [{OrigenWeb.PatientSessionAuthLive, :deny_self_edit}] do
       live "/patient/profile/complete", PatientProfileCompletionLive, :index
+    end
+  end
+
+  scope "/administrador", OrigenWeb do
+    pipe_through [:browser, :require_internal_session, :require_administrator]
+
+    live_session :administrator_internal,
+      on_mount: [{OrigenWeb.InternalAuthLive, :ensure_administrator}] do
+      live "/cuentas", AdminInternalLive, :index
+    end
+  end
+
+  scope "/admin", OrigenWeb do
+    pipe_through [:browser, :require_internal_session, :require_administrator]
+
+    get "/internal", LegacyUrlController, :accounts
+  end
+
+  scope "/secretaria", OrigenWeb do
+    pipe_through [:browser, :require_internal_session, :require_secretary]
+
+    live "/pacientes", SecretaryPatientLive, :index
+    live "/agenda", SecretaryAgendaLive, :index
+
+    live_session :secretary_patient_management,
+      on_mount: [{OrigenWeb.InternalAuthLive, :ensure_secretary}] do
+      live "/pacientes/:id", PatientManagementLive, :secretary_detail
+    end
+
+    live_session :secretary_history,
+      on_mount: [{OrigenWeb.InternalAuthLive, :ensure_secretary}] do
+      live "/agenda/historial", OperationalHistoryLive, :secretary
+    end
+
+    live_session :secretary_summary,
+      on_mount: [{OrigenWeb.InternalAuthLive, :ensure_secretary}] do
+      live "/resumen-economico", EconomicSummaryLive, :secretary
     end
   end
 

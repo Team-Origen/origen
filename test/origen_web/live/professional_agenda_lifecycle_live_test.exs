@@ -295,7 +295,7 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
       "outcome" => "no_show"
     })
 
-    assert render(view) =~ "No se pudo actualizar el ciclo del turno."
+    assert render(view) =~ "Todavía no podés registrar este resultado"
     assert Repo.get!(Appointment, attended.id).status == "confirmed"
     assert Repo.get!(Appointment, no_show.id).status == "confirmed"
     assert Fixtures.audit_events_for(attended.id) == []
