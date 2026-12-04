@@ -105,7 +105,7 @@ defmodule Origen.Booking.AppointmentTest do
     assert {:ok, _} =
              Booking.cancel_appointment(principal, original.id,
                reason: "Cambio solicitado",
-               now: ~U[2026-12-01 10:00:00Z]
+               now: DateTime.add(original.start_time, -1, :second)
              )
 
     Repo.query!(

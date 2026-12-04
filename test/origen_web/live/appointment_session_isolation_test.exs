@@ -14,9 +14,8 @@ defmodule OrigenWeb.AppointmentSessionIsolationTest do
     secretary = Fixtures.secretary_principal(fixture)
     patient = Fixtures.patient_principal(fixture)
     organization_timezone = Application.fetch_env!(:origen, :organization_timezone)
-    organization_date = DateTime.now!(organization_timezone) |> DateTime.to_date()
-
-    appointment_start = DateTime.new!(organization_date, ~T[10:00:00], organization_timezone)
+    appointment_start = DateTime.add(DateTime.now!(organization_timezone), -3600, :second)
+    organization_date = DateTime.to_date(appointment_start)
 
     appointment =
       Fixtures.appointment!(fixture,

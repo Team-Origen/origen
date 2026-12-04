@@ -98,8 +98,14 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
       {:ok, view, _} = live(conn, ~p"/profesional/agenda?date=#{date}")
       assert has_element?(view, "#appointment-#{appointment.id}")
 
-      assert has_element?(view, attendance_button(appointment, "attended")) == attendance?
-      assert has_element?(view, attendance_button(appointment, "no_show")) == absence?
+      for {outcome, enabled?} <- [{"attended", attendance?}, {"no_show", absence?}] do
+        selector = attendance_button(appointment, outcome)
+        assert has_element?(view, selector) == (status == "confirmed")
+        assert has_element?(view, selector <> ":not([disabled])") == enabled?
+
+        assert has_element?(view, selector <> "[disabled][aria-describedby]") ==
+                 (status == "confirmed" and not enabled?)
+      end
     end
   end
 
@@ -109,7 +115,7 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
          conn: conn,
          principal: principal
        } do
-    for {outcome, label, day} <- [{"attended", "Atendido", 15}, {"no_show", "Ausente", 16}] do
+    for {outcome, label, day} <- [{"attended", "Asistió", 15}, {"no_show", "No asistió", 16}] do
       date = Date.new!(2020, 1, day)
 
       appointment =
@@ -170,7 +176,7 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
     date = Date.to_iso8601(DateTime.to_date(start))
     {:ok, view, _} = live(conn, ~p"/profesional/agenda?date=#{date}")
     assert has_element?(view, attendance_button(own, "attended"))
-    refute has_element?(view, attendance_button(own, "no_show"))
+    assert has_element?(view, attendance_button(own, "no_show") <> "[disabled]")
     assert {:ok, before} = Booking.list_appointment_history(principal)
     secretary = Fixtures.secretary_principal(fixture)
     assert {:ok, centre_before} = Booking.list_appointment_history(secretary)
@@ -200,7 +206,7 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
     assert {:ok, ^centre_before} = Booking.list_appointment_history(secretary)
 
     view |> element(attendance_button(own, "attended")) |> render_click()
-    assert has_element?(view, "#appointment-#{own.id}", "Atendido")
+    assert has_element?(view, "#appointment-#{own.id}", "Asistió")
     refute has_element?(view, attendance_button(own, "attended"))
     assert {:ok, [%{status: "attended"}]} = Booking.list_appointment_history(principal)
   end
@@ -267,7 +273,7 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
       })
 
     assert html =~ "Solo podés cancelar un turno solicitado o confirmado antes de su inicio."
-    assert has_element?(view, "#appointment-#{appointment.id}", "Solicitado")
+    assert has_element?(view, "#appointment-#{appointment.id}", "Pendiente de aprobación")
     refute has_element?(view, "#cancel-appointment-#{appointment.id}")
     refute has_element?(view, "#appointment-cancellation-form-#{appointment.id}")
     assert {:ok, ^before} = Booking.list_appointment_history(principal)

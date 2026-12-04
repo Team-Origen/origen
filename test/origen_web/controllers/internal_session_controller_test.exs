@@ -94,7 +94,7 @@ defmodule OrigenWeb.InternalSessionControllerTest do
     conn: conn
   } do
     account = create_activated_account(:professional)
-    code = NimbleTOTP.verification_code(account.seed)
+    code = stable_login_code(account.seed)
 
     conn =
       conn
@@ -132,7 +132,7 @@ defmodule OrigenWeb.InternalSessionControllerTest do
         |> post(https("/login"), %{
           "identifier" => account.email,
           "password" => account.password,
-          "totp_code" => NimbleTOTP.verification_code(account.seed),
+          "totp_code" => stable_login_code(account.seed),
           "role" => "professional",
           "return_to" => "/profesional/agenda"
         })
@@ -222,6 +222,15 @@ defmodule OrigenWeb.InternalSessionControllerTest do
     assert redirected_to(conn) == "/login"
     assert get_session(conn, @session_key) == nil
     assert get_session(conn, :unrelated) == nil
+  end
+
+  defp stable_login_code(seed) do
+    remaining_ms = 30_000 - Integer.mod(System.os_time(:millisecond), 30_000)
+
+    # Leave time for password verification before the server checks the current TOTP period.
+    if remaining_ms < 5_000, do: Process.sleep(remaining_ms + 50)
+
+    NimbleTOTP.verification_code(seed)
   end
 
   defp create_activated_account(role) do

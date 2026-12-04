@@ -52,7 +52,7 @@ defmodule OrigenWeb.AdminInternalLiveTest do
     test "redirects away for secretary session without rendering the screen", %{conn: conn} do
       conn = put_user_in_session(conn, %{id: 2, role: :secretary})
 
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/administrador/cuentas")
+      assert get(conn, ~p"/administrador/cuentas").status == 403
     end
 
     test "redirects away for secretary with real internal_session_token", %{conn: conn} do
@@ -64,14 +64,14 @@ defmodule OrigenWeb.AdminInternalLiveTest do
         |> Plug.Test.init_test_session(%{})
         |> Plug.Conn.put_session(:internal_session_token, token)
 
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/administrador/cuentas")
+      assert get(conn, ~p"/administrador/cuentas").status == 403
     end
 
     test "redirects away when administrator account is not active", %{conn: conn} do
       conn =
         put_user_in_session(conn, %{id: 1, role: :administrator, state: "pending_activation"})
 
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/administrador/cuentas")
+      assert {:error, {:redirect, %{to: "/login"}}} = live(conn, ~p"/administrador/cuentas")
     end
 
     test "authenticates and mounts using real internal_session_token without synthetic current_user",
@@ -94,19 +94,19 @@ defmodule OrigenWeb.AdminInternalLiveTest do
 
   describe "authorization" do
     test "redirects away without rendering the screen when there is no session", %{conn: conn} do
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/administrador/cuentas")
+      assert {:error, {:redirect, %{to: "/login"}}} = live(conn, ~p"/administrador/cuentas")
     end
 
     test "redirects away for a role that is neither administrator nor secretary", %{conn: conn} do
       conn = put_user_in_session(conn, %{id: 3, role: :professional})
 
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/administrador/cuentas")
+      assert get(conn, ~p"/administrador/cuentas").status == 403
     end
 
     test "redirects away for a patient session", %{conn: conn} do
       conn = put_user_in_session(conn, %{id: 4, role: :patient})
 
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/administrador/cuentas")
+      assert {:error, {:redirect, %{to: "/login"}}} = live(conn, ~p"/administrador/cuentas")
     end
   end
 
@@ -316,7 +316,7 @@ defmodule OrigenWeb.AdminInternalLiveTest do
       secretary = insert_active_account("secretary")
       conn = put_user_in_session(conn, secretary)
 
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/administrador/cuentas")
+      assert get(conn, ~p"/administrador/cuentas").status == 403
     end
 
     test "tampering with role to create administrator is rejected", %{conn: conn} do
@@ -809,7 +809,7 @@ defmodule OrigenWeb.AdminInternalLiveTest do
       conn: conn
     } do
       conn = put_user_in_session(conn, %{id: 1, role: :administrator, state: "deactivated"})
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/administrador/cuentas")
+      assert {:error, {:redirect, %{to: "/login"}}} = live(conn, ~p"/administrador/cuentas")
     end
 
     test "creating a new staff account adds it to the lifecycle list in pending_activation state",
@@ -1015,10 +1015,54 @@ defmodule OrigenWeb.AdminInternalLiveTest do
   end
 
   defp put_user_in_session(conn, user) do
-    session_user = Map.new(user, fn {k, v} -> {to_string(k), v} end)
+    role = Map.get(user, :role) || Map.get(user, "role")
+    state = Map.get(user, :state) || Map.get(user, "state") || "active"
 
-    conn
-    |> Plug.Test.init_test_session(%{})
-    |> Plug.Conn.put_session(:current_user, session_user)
+    if role in [
+         :administrator,
+         :professional,
+         :secretary,
+         "administrator",
+         "professional",
+         "secretary"
+       ] and
+         state in [:active, "active"] do
+      role = to_string(role)
+      account_id = Map.get(user, :id) || Map.get(user, "id")
+
+      account_id =
+        case Origen.Repo.query("SELECT id, role, state FROM internal_accounts WHERE id = $1", [
+               account_id
+             ]) do
+          {:ok, %{rows: [[id, ^role, "active"]]}} ->
+            id
+
+          _ ->
+            %{rows: [[id]]} =
+              Origen.Repo.query!(
+                """
+                INSERT INTO internal_accounts
+                  (email, role, state, password_hash, totp_secret, activated_at)
+                VALUES ($1, $2, 'active', 'test_password_hash', 'test_totp_secret', clock_timestamp())
+                RETURNING id
+                """,
+                ["admin-live-#{System.unique_integer([:positive])}@example.test", role]
+              )
+
+            id
+        end
+
+      {:ok, %{token: token}} = Origen.Sessions.create_session(account_id)
+
+      conn
+      |> Plug.Test.init_test_session(%{})
+      |> Plug.Conn.put_session(:internal_session_token, token)
+    else
+      session_user = Map.new(user, fn {k, v} -> {to_string(k), v} end)
+
+      conn
+      |> Plug.Test.init_test_session(%{})
+      |> Plug.Conn.put_session(:current_user, session_user)
+    end
   end
 end
