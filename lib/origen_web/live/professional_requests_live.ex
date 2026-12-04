@@ -127,7 +127,7 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
       active="requests"
       professional_identity={@current_professional_identity}
     />
-    <div class="min-h-screen bg-[#F6F6F4] py-6 sm:py-8 px-4 sm:px-6 lg:px-8">
+    <div class="min-h-screen bg-white py-6 sm:py-8 px-4 sm:px-6 lg:px-8">
       <div class="max-w-4xl mx-auto space-y-6">
         <!-- Mensajes de resultado de la resolución de solicitudes -->
         <div
@@ -151,7 +151,7 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-5 sm:p-6">
-          <h1 class="text-2xl font-bold text-[#0A3847]">Solicitudes</h1>
+          <h1 class="text-2xl font-bold text-primary-700">Solicitudes</h1>
           <p class="text-sm text-stone-600 mt-0.5">
             Todas las solicitudes pendientes, ordenadas por fecha y hora del turno.
           </p>
@@ -214,7 +214,7 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
                   class="text-sm font-semibold text-stone-700"
                 >{format_datetime(appt.start_time, @organization_timezone)}</time>
                 <div class="flex items-center gap-2.5">
-                  <span class="text-lg font-bold text-[#0A3847]">
+                  <span class="text-lg font-bold text-primary-700">
                     {format_time(appt.start_time, @organization_timezone)} - {format_time(
                       appt.end_time,
                       @organization_timezone
@@ -225,7 +225,7 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
 
                 <p class="text-xs sm:text-sm font-medium text-stone-700">
                   {appt.consultation_type_name}
-                  <span class="text-stone-400 font-normal">
+                  <span class="text-stone-600 font-normal">
                     • {appt.duration_minutes} min
                   </span>
                 </p>
@@ -256,7 +256,7 @@ defmodule OrigenWeb.ProfessionalRequestsLive do
                 </div>
               </:appointment>
               <:patient>
-                <div class="text-xs text-stone-400 font-medium">Paciente</div>
+                <div class="text-xs text-stone-600 font-medium">Paciente</div>
                 <div class="text-sm font-semibold text-stone-900">
                   {appt.patient.name}
                 </div>

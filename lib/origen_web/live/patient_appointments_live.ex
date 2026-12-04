@@ -145,11 +145,11 @@ defmodule OrigenWeb.PatientAppointmentsLive do
       patient_profile={@current_patient_profile}
     />
 
-    <div class="min-h-screen bg-[#F6F6F4] font-inter">
+    <div class="min-h-screen bg-white font-inter">
       <main class="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <header class="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-wider text-[#35545A]">Paciente</p>
-          <h1 class="mt-1 text-2xl font-bold text-[#0A3847]">Mis turnos</h1>
+          <p class="text-xs font-semibold uppercase tracking-wider text-secondary-700">Paciente</p>
+          <h1 class="mt-1 text-2xl font-bold text-primary-700">Mis turnos</h1>
           <p class="mt-2 text-sm text-stone-600">
             Consultá tus turnos actuales y el historial de solicitudes, cancelaciones y resultados.
           </p>
@@ -189,7 +189,7 @@ defmodule OrigenWeb.PatientAppointmentsLive do
           </p>
           <.link
             navigate={~p"/paciente/turnos/reservar"}
-            class="mt-5 inline-flex rounded-lg bg-[#0A3847] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#35545A]"
+            class="mt-5 inline-flex rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-secondary-700"
           >
             Reservar un turno
           </.link>
@@ -200,10 +200,14 @@ defmodule OrigenWeb.PatientAppointmentsLive do
           aria-labelledby="appointments-heading"
         >
           <div class="mb-3 flex items-center justify-between">
-            <h2 id="appointments-heading" class="text-lg font-semibold text-[#0A3847]">
+            <h2 id="appointments-heading" class="text-lg font-semibold text-primary-700">
               Historial de turnos
             </h2>
-            <span class="text-xs text-stone-500">{length(@appointments)} registros</span>
+            <span class="text-xs text-stone-500">
+              {length(@appointments)} {if length(@appointments) == 1,
+                do: "registro",
+                else: "registros"}
+            </span>
           </div>
 
           <div id="patient-appointments-list" class="space-y-4">
