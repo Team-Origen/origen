@@ -18,8 +18,8 @@ The prerequisites and final approval are separate from the verification result.
 - T1 [done] S1 — Parent: verify dependencies and explicitly record sister approval; [GitHub evidence](https://github.com/Team-Origen/origen/issues/395#issuecomment-7412742419).
 - T2 [done] S2–S6 — Verified connected real journeys and applicable regressions. Two failed metadata checks are tracked separately in T4.
 - T3 [done] S3–S7 — Recorded observed acceptance and limitations in `docs/qa/396/browser-pass.md`; evidence commit `acd7eda`.
-- T4 [done] S3, S5–S6, S8 — Corrected only shared document language/title and repeated the connected journey and 113 regressions; separate fix commit. Risk: item 3 (shared rendered document metadata).
-- T5 [pending] S7 — Obtain explicit final approval after the candidate is integrated; no automatic issue closure.
+- T4 [done] S3, S5–S6, S8 — Corrected only shared document language/title and repeated the connected journey and 113 regressions; fix commit `03d9c62`. Risk: item 3 (shared rendered document metadata).
+- T5 [blocked] S7 — Await authorization to publish the candidate for `develop`; final approval follows integration and is not inferred from publication.
 
 ## Log
 
