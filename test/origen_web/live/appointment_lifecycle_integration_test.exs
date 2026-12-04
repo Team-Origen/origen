@@ -5,7 +5,6 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
   alias Origen.Booking
   alias Origen.Booking.Appointment
   alias Origen.Repo
-  alias Origen.TestSupport.AppointmentLifecycleFixtures, as: Fixtures
   alias Origen.TestSupport.AppointmentLifecycleIntegrationHelpers, as: Helpers
 
   setup do
@@ -193,7 +192,7 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
              ])
   end
 
-  test "secretary cancellation and attendance use real bookings and remain visible after reload",
+  test "real future bookings allow secretary cancellation but reject early outcomes after reload",
        %{ctx: ctx} do
     cancelled =
       Helpers.book_as_secretary!(
@@ -204,27 +203,17 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
         "09:00"
       )
 
-    attendance_now = DateTime.utc_now() |> DateTime.truncate(:microsecond)
-
-    attendance_fixture = %{
-      professional_id: ctx.other_professional.id,
-      patient_id: ctx.other_patient.profile.id,
-      consultation_type_id: ctx.other_professional.type.id
-    }
-
     no_show =
-      Fixtures.appointment!(attendance_fixture,
-        start_time: DateTime.add(attendance_now, -2, :hour),
-        status: "confirmed"
+      Helpers.book_as_secretary!(
+        ctx,
+        ctx.other_patient,
+        ctx.other_professional,
+        ctx.date,
+        "10:00"
       )
-
-    attended_fixture = %{attendance_fixture | patient_id: ctx.patient.profile.id}
 
     attended =
-      Fixtures.appointment!(attended_fixture,
-        start_time: DateTime.add(attendance_now, -1, :hour),
-        status: "confirmed"
-      )
+      Helpers.book_as_patient!(ctx, ctx.patient, ctx.other_professional, ctx.date, "11:00")
 
     {:ok, secretary_view, secretary_html} =
       live(
@@ -285,10 +274,12 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
       "outcome" => "attended"
     })
 
-    assert Repo.get!(Appointment, no_show.id).status == "no_show"
-    assert Repo.get!(Appointment, attended.id).status == "attended"
-    assert audit_count(no_show.id, "appointment_no_show") == 1
-    assert audit_count(attended.id, "appointment_attended") == 1
+    assert render(secretary_view) =~ "Todavía no podés registrar este resultado"
+    assert render(professional_view) =~ "Todavía no podés registrar este resultado"
+    assert Repo.get!(Appointment, no_show.id).status == "confirmed"
+    assert Repo.get!(Appointment, attended.id).status == "confirmed"
+    assert audit_count(no_show.id, "appointment_no_show") == 0
+    assert audit_count(attended.id, "appointment_attended") == 0
 
     {:ok, history_view, history_html} =
       live(Helpers.internal_conn(ctx.secretary.token), "/secretaria/agenda/historial")
@@ -304,16 +295,20 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
     assert has_element?(
              history_view,
              "#secretary-history-appointment-#{no_show.id}",
-             "No asistió"
+             "Confirmado"
            )
 
-    assert has_element?(history_view, "#secretary-history-appointment-#{attended.id}", "Asistió")
+    assert has_element?(
+             history_view,
+             "#secretary-history-appointment-#{attended.id}",
+             "Confirmado"
+           )
 
     {:ok, patient_view, patient_html} =
       live(Helpers.patient_conn!(ctx.other_patient.profile.email), "/paciente/turnos")
 
     assert has_element?(patient_view, "#patient-appointment-#{cancelled.id}", "Cancelado")
-    assert has_element?(patient_view, "#patient-appointment-#{no_show.id}", "No asistió")
+    assert has_element?(patient_view, "#patient-appointment-#{no_show.id}", "Confirmado")
     assert patient_html =~ "Origen: Secretaría"
     assert patient_html =~ "Cierre del centro"
 
@@ -324,8 +319,8 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
       })
 
     assert Enum.map(patient_history, &{&1.id, &1.status}) == [
-             {no_show.id, "no_show"},
-             {cancelled.id, "cancelled"}
+             {cancelled.id, "cancelled"},
+             {no_show.id, "confirmed"}
            ]
   end
 

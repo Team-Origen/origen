@@ -55,10 +55,14 @@ defmodule Origen.Booking.HistoryTest do
       )
 
     assert {:ok, %{status: "attended"}} =
-             Booking.record_attendance(Fixtures.professional_principal(f), own.id, :attended)
+             Booking.record_attendance(Fixtures.professional_principal(f), own.id, :attended,
+               now: own.start_time
+             )
 
     assert {:ok, %{status: "no_show"}} =
-             Booking.record_attendance(Fixtures.secretary_principal(f), foreign.id, :no_show)
+             Booking.record_attendance(Fixtures.secretary_principal(f), foreign.id, :no_show,
+               now: foreign.end_time
+             )
 
     assert {:ok, [own_history]} = Booking.list_appointment_history(Fixtures.patient_principal(f))
     assert own_history.id == own.id

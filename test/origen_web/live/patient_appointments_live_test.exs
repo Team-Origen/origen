@@ -99,7 +99,7 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
                Fixtures.professional_principal(fixture),
                own_cancelled.id,
                reason: "Guardia reprogramada",
-               now: now
+               now: DateTime.add(own_cancelled.start_time, -1, :second)
              )
 
     {:ok, view, html} = live(conn, ~p"/paciente/turnos")

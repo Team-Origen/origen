@@ -95,7 +95,7 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
     assert {:ok, _} =
              Booking.cancel_appointment(principal, cancelled.id,
                reason: "Guardia reprogramada",
-               now: now
+               now: DateTime.add(cancelled.start_time, -1, :second)
              )
 
     {:ok, view, html} = live(conn, ~p"/profesional/agenda/historial")
@@ -265,21 +265,21 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
              ~r/id="cancellation-reason-#{secretary_appointment.id}"[^>]*class="[^\"]*bg-white[^\"]*text-stone-900[^\"]*placeholder:text-stone-500/s
   end
 
-  test "records attended and no-show only for confirmed appointments", %{
+  test "rejects early attended and no-show for future confirmed appointments", %{
     fixture: fixture,
     conn: conn,
     principal: principal
   } do
     attended =
       Fixtures.appointment!(fixture,
-        start_time: DateTime.add(DateTime.utc_now(), -3600, :second),
+        start_time: DateTime.add(DateTime.utc_now(), 3600, :second),
         status: "confirmed"
       )
 
     no_show =
       Fixtures.appointment!(fixture,
         patient_profile_id: fixture.other_patient_id,
-        start_time: DateTime.add(DateTime.utc_now(), -7200, :second),
+        start_time: DateTime.add(DateTime.utc_now(), 7200, :second),
         status: "confirmed"
       )
 
@@ -295,11 +295,14 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
       "outcome" => "no_show"
     })
 
-    assert Repo.get!(Appointment, attended.id).status == "attended"
-    assert Repo.get!(Appointment, no_show.id).status == "no_show"
+    assert render(view) =~ "Todavía no podés registrar este resultado"
+    assert Repo.get!(Appointment, attended.id).status == "confirmed"
+    assert Repo.get!(Appointment, no_show.id).status == "confirmed"
+    assert Fixtures.audit_events_for(attended.id) == []
+    assert Fixtures.audit_events_for(no_show.id) == []
 
     assert {:ok, history} = Booking.list_appointment_history(principal)
-    assert Enum.map(history, & &1.status) == ["no_show", "attended"]
+    assert Enum.map(history, & &1.status) == ["confirmed", "confirmed"]
   end
 
   test "rejects attendance for requested and expired appointments without mutation", %{

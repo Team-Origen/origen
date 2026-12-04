@@ -24,10 +24,14 @@ defmodule Origen.Booking.AttendanceTest do
       )
 
     assert {:ok, %Appointment{status: "attended"}} =
-             Booking.record_attendance(Fixtures.professional_principal(f), attended.id, :attended)
+             Booking.record_attendance(Fixtures.professional_principal(f), attended.id, :attended,
+               now: attended.start_time
+             )
 
     assert {:ok, %Appointment{status: "no_show"}} =
-             Booking.record_attendance(Fixtures.professional_principal(f), no_show.id, :no_show)
+             Booking.record_attendance(Fixtures.professional_principal(f), no_show.id, :no_show,
+               now: no_show.end_time
+             )
 
     assert history_statuses(Fixtures.patient_principal(f), [attended.id]) == %{
              attended.id => "attended"
@@ -65,7 +69,7 @@ defmodule Origen.Booking.AttendanceTest do
 
     assert {:ok, %{status: "attended"}} =
              Booking.record_attendance(Fixtures.secretary_principal(f), own_agenda.id, :attended,
-               now: ~U[2026-12-01 11:00:00Z]
+               now: own_agenda.start_time
              )
 
     assert {:ok, %{status: "no_show"}} =
@@ -73,7 +77,7 @@ defmodule Origen.Booking.AttendanceTest do
                Fixtures.secretary_principal(f),
                other_agenda.id,
                "no_show",
-               now: ~U[2026-12-01 12:30:00Z]
+               now: other_agenda.end_time
              )
 
     assert history_statuses(Fixtures.secretary_principal(f), [own_agenda.id, other_agenda.id]) ==
@@ -114,7 +118,7 @@ defmodule Origen.Booking.AttendanceTest do
       before = observable(appointment.id)
       audit_before = Fixtures.audit_events_for(appointment.id)
 
-      assert {:error, :attendance_not_available} =
+      assert {:error, :attendance_not_allowed} =
                Booking.record_attendance(
                  Fixtures.professional_principal(f),
                  appointment.id,
@@ -266,12 +270,131 @@ defmodule Origen.Booking.AttendanceTest do
                Fixtures.professional_principal(f),
                appointment.id,
                :attended,
+               now: appointment.start_time,
                fail_at: :audit_event
              )
 
     assert observable(appointment.id) == before
     assert Fixtures.audit_events_for(appointment.id) == audit_before
     assert relationship_result(appointment.id) == relationship_before
+  end
+
+  for role <- [:professional, :secretary],
+      {outcome, boundary, now, allowed} <- [
+        {:attended, :before_start, ~U[2026-12-01 09:59:59Z], false},
+        {:attended, :at_start, ~U[2026-12-01 10:00:00Z], true},
+        {:attended, :during, ~U[2026-12-01 10:15:00Z], true},
+        {:no_show, :before_start, ~U[2026-12-01 09:59:59Z], false},
+        {:no_show, :at_start, ~U[2026-12-01 10:00:00Z], false},
+        {:no_show, :before_end, ~U[2026-12-01 10:44:59Z], false},
+        {:no_show, :at_end, ~U[2026-12-01 10:45:00Z], true},
+        {:attended, :at_end, ~U[2026-12-01 10:45:00Z], true},
+        {:attended, :retrospective, ~U[2027-02-01 10:00:00Z], true},
+        {:no_show, :retrospective, ~U[2027-02-01 10:00:00Z], true}
+      ] do
+    test "#{role} records #{outcome} #{boundary} only when persisted times allow", %{fixture: f} do
+      # Persisted 45-minute slot, not the catalogue's one-interval duration.
+      appointment =
+        Fixtures.appointment!(f, start_time: @now, duration_minutes: 45, status: "confirmed")
+
+      principal = apply(Fixtures, unquote(:"#{role}_principal"), [f])
+      before = attendance_snapshot(f, appointment.id)
+
+      result =
+        Booking.record_attendance(principal, appointment.id, unquote(outcome),
+          now: unquote(Macro.escape(now))
+        )
+
+      if unquote(allowed) do
+        assert {:ok, updated} = result
+        assert updated.status == unquote(Atom.to_string(outcome))
+
+        assert history_statuses(principal, [appointment.id]) == %{
+                 appointment.id => unquote(Atom.to_string(outcome))
+               }
+
+        assert updated.start_time == appointment.start_time
+        assert updated.end_time == appointment.end_time
+
+        assert Fixtures.audit_events_for(appointment.id) |> Enum.map(&Enum.at(&1, 2)) ==
+                 [unquote("appointment_#{outcome}")]
+      else
+        assert attendance_snapshot(f, appointment.id) == before
+        assert {:error, _} = result
+      end
+    end
+  end
+
+  for {label, now, allowed} <- [
+        {:midnight, ~U[2026-12-02 03:00:00Z], false},
+        {:before_end, ~U[2026-12-02 03:14:59Z], false},
+        {:at_end, ~U[2026-12-02 03:15:00Z], true}
+      ] do
+    test "Buenos Aires crossing midnight: no_show #{label}", %{fixture: f} do
+      appointment =
+        Fixtures.appointment!(f,
+          start_time: ~U[2026-12-02 02:30:00Z],
+          duration_minutes: 45,
+          status: "confirmed"
+        )
+
+      now = DateTime.shift_zone!(unquote(Macro.escape(now)), "America/Argentina/Buenos_Aires")
+
+      assert DateTime.to_date(
+               DateTime.shift_zone!(
+                 appointment.start_time,
+                 "America/Argentina/Buenos_Aires"
+               )
+             ) == ~D[2026-12-01]
+
+      assert DateTime.to_date(now) == ~D[2026-12-02]
+      before = attendance_snapshot(f, appointment.id)
+
+      result =
+        Booking.record_attendance(Fixtures.professional_principal(f), appointment.id, :no_show,
+          now: now
+        )
+
+      if unquote(allowed) do
+        assert {:ok, %{status: "no_show"}} = result
+        assert Repo.get!(Appointment, appointment.id).status == "no_show"
+        assert length(Fixtures.audit_events_for(appointment.id)) == 1
+      else
+        assert attendance_snapshot(f, appointment.id) == before
+        assert {:error, _} = result
+      end
+    end
+  end
+
+  test "external map clocks cannot permit early outcomes", %{fixture: f} do
+    for {outcome, index} <- Enum.with_index([:attended, :no_show]) do
+      appointment =
+        Fixtures.appointment!(f,
+          start_time: DateTime.add(DateTime.utc_now(), (index + 1) * 3600, :second),
+          status: "confirmed"
+        )
+
+      before = attendance_snapshot(f, appointment.id)
+
+      for key <- [:now, "now"] do
+        assert {:error, :attendance_not_allowed} =
+                 Booking.record_attendance(
+                   Fixtures.professional_principal(f),
+                   appointment.id,
+                   outcome,
+                   %{key => appointment.end_time}
+                 )
+
+        assert attendance_snapshot(f, appointment.id) == before
+      end
+    end
+  end
+
+  defp attendance_snapshot(f, id) do
+    {:ok, history} = Booking.list_appointment_history(Fixtures.secretary_principal(f))
+
+    {Repo.get!(Appointment, id), history, Fixtures.audit_events_for(id), overlap_result(f, id),
+     relationship_result(id)}
   end
 
   defp observable(id) do

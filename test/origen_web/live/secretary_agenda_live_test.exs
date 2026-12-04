@@ -249,7 +249,8 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     principal: principal,
     conn: conn
   } do
-    now = DateTime.new!(Date.utc_today(), ~T[09:00:00], "Etc/UTC")
+    date = Date.add(Date.utc_today(), 1)
+    now = DateTime.new!(date, ~T[09:00:00], "Etc/UTC")
     requested = Fixtures.appointment!(fixture, start_time: DateTime.add(now, 3600, :second))
 
     confirmed =
@@ -261,6 +262,7 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       )
 
     {:ok, view, _html} = live(conn, @path)
+    render_change(view, "change_date", %{"date" => Date.to_iso8601(date)})
     {:ok, history_view, _history_html} = live(conn, "/secretaria/agenda/historial")
     {:ok, before} = Booking.list_appointment_history(principal)
 
@@ -316,7 +318,7 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     principal: principal,
     conn: conn
   } do
-    now = DateTime.new!(Date.utc_today(), ~T[09:00:00], "Etc/UTC")
+    now = DateTime.new!(Date.add(Date.utc_today(), -1), ~T[09:00:00], "Etc/UTC")
 
     attended =
       Fixtures.appointment!(fixture,
@@ -406,12 +408,15 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     principal: principal,
     conn: conn
   } do
+    date = Date.add(Date.utc_today(), 1)
+
     appointment =
       Fixtures.appointment!(fixture,
-        start_time: DateTime.new!(Date.utc_today(), ~T[09:00:00], "Etc/UTC")
+        start_time: DateTime.new!(date, ~T[09:00:00], "Etc/UTC")
       )
 
     {:ok, view, _html} = live(conn, @path)
+    render_change(view, "change_date", %{"date" => Date.to_iso8601(date)})
     view |> element("#cancel-appointment-#{appointment.id}") |> render_click()
 
     view
