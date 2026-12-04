@@ -145,6 +145,12 @@ Las decisiones visuales e inicios por rol registrados en `NAVIGATION_DECISIONS.m
 
 Después de consumir correctamente un magic link, tanto `/paciente/acceso/verificar` como su entrada compatible `/access/verify` llevan al recorrido real de reserva, actualmente `/paciente/turnos/crear` (#551). Mis turnos ya está implementado en `/paciente/turnos`: su encabezado contiene «Crear turno», incluso cuando hay turnos o falla la carga del historial. La navbar de Paciente sólo ofrece «Mis turnos»; crear conserva esa sección activa.
 
+### Asistente de reserva de Paciente (#551)
+
+El recorrido usa una sola URL, `/paciente/turnos/crear`, y cuatro pasos en estado LiveView: Profesional, Consulta, Fecha y horario y Confirmación. Los pasos no agregan rutas ni filtros URL. `/paciente/turnos/reservar` y `/patient/calendar` redirigen directamente al destino canónico preservando la cadena de consulta. La ruta nueva conserva `PatientSessionAuthLive`; la compatibilidad no concede acceso a datos ni cambia permisos.
+
+El selector de profesionales conserva el listado elegible existente; no incorpora búsqueda textual. La presentación reutiliza los componentes de pasos del Profesional, con textos y resultados propios del Paciente. Cancelar vuelve a Mis turnos. Confirmar conserva la operación existente de Paciente y su aprobación automática o manual; no crea un turno durante los pasos preparatorios.
+
 La navbar muestra nombre, apellido y correo del perfil autenticado, sin DNI ni teléfono. Si el perfil aún no tiene nombre registrado, muestra «Paciente», sin inventar datos ni habilitar autoedición. La salida usa `POST /paciente/cerrar-sesion`, no el endpoint interno. El alcance de esta salida es la cookie del navegador actual: no agrega revocación global, revocación de copias previas de cookies ni desconexión de LiveViews que ya estuvieran abiertos en otras pestañas. Esas capacidades no existen en el mecanismo actual de sesión del Paciente.
 
 ## Fuentes y trazabilidad
