@@ -1,6 +1,6 @@
 # #396: Connected visual identity verification
 
-**Baseline:** `7b79609` (`develop`, including PR #596). The real appointment journey passed. The shared document language and browser title did not pass the identity/accessibility review. This is evidence for #396, not final approval of #396 or #291.
+**Baseline:** `7b79609` (`develop`, including PR #596). The real appointment journey passed. Two shared metadata checks failed on the baseline and passed after the authorized correction on this branch. This is evidence for #396, not final approval of #396 or #291.
 
 ## Scope and prerequisites
 
@@ -29,13 +29,21 @@ Use a local Phoenix instance backed by a clean, migrated PostgreSQL database. Us
 
 The browser verifier reported those two metadata findings and exited `2`; no journey, measured palette, authorization, or persistence assertion failed in the final run. The initial color probe incorrectly expected the unused accent token to be emitted in the compiled CSS; it was checked separately against source before the final run. The shared metadata comes from `lib/origen_web/components/layouts/root.html.heex`. Changes to that layout would affect screens outside the two authorized for #395. The verification used real local implementations and synthetic data; the external email provider, production environment and unrelated capabilities were not verified.
 
-### Regression command
+## Shared metadata correction and connected recheck
 
-Run on a separate clean local test database configured via the repository's PostgreSQL test variables:
+The baseline reported `lang="en"` and ` · Phoenix Framework`. The maintainer authorized changing just those two metadata fields in the shared layout, not changing the visible application, routes, or rules. The candidate keeps the native Phoenix LiveView title component (`lang="es"`, exact approved suffix and a neutral fallback label).
+
+A fresh connected Chromium run at 320 and 1280 CSS pixels ended with exit `0` and no findings. It repeated the real access, booking, profile without photo, acceptance, independent patient reload, and authorization denials above. It also observed `lang="es"`, `Mis turnos · Origen - Gestión de turnos`, `Solicitudes · Origen - Gestión de turnos`, and the fallback `Aplicación · Origen - Gestión de turnos`. These were measured on the local candidate, not in production.
+
+The independent reviewer confirmed that the application diff touches only the shared document language/title and retains the native component and existing regression assertions. Its executable probe did not run: the isolated verifier lacked Hex after setup, so no independent test execution is claimed. The project-run checks and connected Chromium recheck are separate evidence.
+
+### Final regression command
+
+On a separate clean local test database, the expanded run passed **113 tests** (seed `649864`). The first run also passed the tests but flagged formatting in two test files; after formatting them, the same suite, `mix format --check-formatted` on the changed files, and `git diff --check` all passed. The existing `postgres_security` tag was excluded.
 
 ```sh
-MIX_TEST_PARTITION=_396_regression mix test --seed 649864 \
+MIX_TEST_PARTITION=_396_final mix test --seed 649864 \
   test/origen_web/live/{patient_appointments_live,professional_requests_live,role_navigation_live,professional_agenda_live,appointment_lifecycle_integration}_test.exs \
   test/origen_web/{professional_profile_integration,professional_profile_live}_test.exs \
-  test/origen_web/controllers/{internal_browser_access,url_migration}_test.exs
+  test/origen_web/controllers/{internal_browser_access,url_migration,page_controller,site_metadata}_test.exs
 ```
