@@ -16,16 +16,27 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
         license_number: "PRIVATE-371"
       })
 
-    for {path, active} <- [
-          {"/profesional/agenda?date=2026-11-09", "agenda"},
-          {"/profesional/agenda/historial", "history"},
-          {"/profesional/agenda/crear", "agenda"},
-          {"/profesional/pacientes", "patients"},
-          {"/profesional/solicitudes", "requests"},
-          {"/profesional/ajustes", "settings"},
-          {"/profesional/ajustes/perfil", "settings"}
+    for {path, active, page_title} <- [
+          {"/profesional/agenda?date=2026-11-09", "agenda", "Agenda Diaria"},
+          {"/profesional/agenda/historial", "history", "Historial operativo"},
+          {"/profesional/agenda/crear", "agenda", "Crear turno · Paciente"},
+          {"/profesional/pacientes", "patients", "Pacientes"},
+          {"/profesional/solicitudes", "requests", "Solicitudes"},
+          {"/profesional/ajustes", "settings", "Configuración"},
+          {"/profesional/ajustes/perfil", "settings", "Perfil profesional"}
         ] do
-      {:ok, view, _html} = live(conn, path)
+      {:ok, view, html} = live(conn, path)
+      assert_page_title(html, "#{page_title} · Origen - Gestión de turnos")
+
+      if path == "/profesional/agenda?date=2026-11-09" do
+        view
+        |> element("#btn-today-nav")
+        |> render_click()
+
+        assert_patch(view, "/profesional/agenda?date=#{Date.to_iso8601(Date.utc_today())}")
+        assert has_element?(view, "h1", page_title)
+      end
+
       assert_sticky_nav(view, "professional")
       assert has_element?(view, "#role-navigation a[href='/profesional/agenda']", "Agenda")
       assert has_element?(view, "#role-navigation a[href='/profesional/ajustes']", "Ajustes")
@@ -224,6 +235,12 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
 
     assert {:error, {:redirect, %{to: "/paciente/acceso"}}} =
              live(build_conn(), "/paciente/turnos/reservar")
+  end
+
+  defp assert_page_title(html, expected) do
+    document = LazyHTML.from_document(html)
+    assert LazyHTML.query(document, "title") |> LazyHTML.text() |> String.trim() == expected
+    refute html =~ "Phoenix Framework"
   end
 
   defp assert_sticky_nav(view, role) do
