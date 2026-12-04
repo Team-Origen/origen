@@ -16,7 +16,8 @@ defmodule OrigenWeb.AppointmentSessionIsolationTest do
     organization_timezone = Application.fetch_env!(:origen, :organization_timezone)
     organization_date = DateTime.now!(organization_timezone) |> DateTime.to_date()
 
-    appointment_start = DateTime.new!(organization_date, ~T[10:00:00], organization_timezone)
+    # Attendance is allowed only after the appointment has started.
+    appointment_start = DateTime.new!(organization_date, ~T[00:00:00], organization_timezone)
 
     appointment =
       Fixtures.appointment!(fixture,
