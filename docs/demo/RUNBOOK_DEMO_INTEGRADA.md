@@ -136,7 +136,7 @@ Para realizar la presentación interactiva en el navegador ante los profesores:
 | **2** | **Capturar Magic Link** | `http://localhost:4000/dev/mailbox` | Buscar correo a `carlos.docente@example.test` | Clic en el enlace de acceso (`/paciente/acceso/verificar?token=...`). Sesión de paciente iniciada. |
 | **3** | **Completar Perfil** | `http://localhost:4000/patient/profile/complete` | Nombre: `Carlos`, Apellido: `Pérez`, DNI: `35111222`, Nacimiento: `1989-10-10`, Tel: `+5491144556677` | Perfil guardado. Estado: `completed` (teléfono aún no verificado). |
 | **4** | **Verificar Teléfono** | `http://localhost:4000/paciente/telefono/verificar` | Clic en "Enviar código". Abrir `/dev/mailbox`, leer código de 6 dígitos e ingresar. | Badge verde "Teléfono verificado". Habilitado para reservar. |
-| **5** | **Reservar Turno** | `http://localhost:4000/paciente/turnos/reservar` | Elegir fecha hábil futura (>24h), seleccionar horario (ej. 10:00) y presionar "Confirmar Turno". | Tarjeta verde de confirmación con Turno ID, estado `reserved`, duración 30 min y precio en ARS. |
+| **5** | **Crear turno** | `http://localhost:4000/paciente/turnos` → «Crear turno» → `/paciente/turnos/crear` | Seleccionar profesional, continuar a consulta, elegir fecha y horario disponibles y revisar antes de «Confirmar turno». | Resultado con Turno ID y precio ARS: «Turno confirmado» (`confirmed`) o «Solicitud enviada» (`requested`), según aprobación. La duración corresponde a la consulta elegida. |
 | **6** | **Visualizar en Agenda** | `http://localhost:4000/profesional/agenda` | Iniciar sesión como Profesional (previa creación de sesión o en IEx). | Agenda diaria muestra el turno en 10:00 - 10:30, paciente "Carlos Pérez", DNI 35111222 y badge "Reservado". |
 
 ---

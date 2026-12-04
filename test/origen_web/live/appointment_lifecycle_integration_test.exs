@@ -45,8 +45,8 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
 
     assert has_element?(
              patient_view,
-             "#nav-book[href='/paciente/turnos/reservar']",
-             "Reservar turno"
+             "#create-patient-appointment[href='/paciente/turnos/crear']",
+             "Crear turno"
            )
 
     appointment = Helpers.book_as_patient!(ctx, ctx.patient, ctx.professional, ctx.date, "09:00")

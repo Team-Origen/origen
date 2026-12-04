@@ -44,7 +44,7 @@ defmodule OrigenWeb.PatientAccessControllerTest do
       assert get_session(conn, :unrelated) == "preserved"
       assert {:ok, %{account_id: ^id}} = Origen.Sessions.fetch_session(token)
 
-      for path <- ["/paciente/turnos/reservar", "/paciente/telefono/verificar"] do
+      for path <- ["/paciente/turnos/crear", "/paciente/telefono/verificar"] do
         assert {:error, {:redirect, %{to: "/paciente/acceso"}}} =
                  live(recycle(conn), path)
       end
@@ -97,7 +97,7 @@ defmodule OrigenWeb.PatientAccessControllerTest do
 
       conn = get(conn, ~p"/paciente/acceso/verificar?token=#{raw_token}")
 
-      assert redirected_to(conn) == ~p"/paciente/turnos/reservar"
+      assert redirected_to(conn) == ~p"/paciente/turnos/crear"
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Acceso verificado exitosamente"
       assert get_session(conn, :patient_email) == @valid_email
 

@@ -39,7 +39,7 @@ Base relevada: commit `a735b37`, [router](../../lib/origen_web/router.ex) y enla
 | --- | --- | --- |
 | `/access` | `/paciente/acceso` | Migrar la solicitud de magic link. |
 | `/access/verify?token=…` | `/paciente/acceso/verificar?token=…` | Migrar el punto de consumo conservando el mecanismo y enlaces anteriores. No es una sección de menú. |
-| `/patient/calendar` | `/paciente/turnos/reservar` | Migrar el recorrido de reserva existente sin cambiar sus filtros ni pasos. |
+| `/patient/calendar` y `/paciente/turnos/reservar` | `/paciente/turnos/crear` | #551: entradas compatibles que redirigen al asistente de reserva conservando la cadena de consulta. |
 | `/patient/phone/verify` | `/paciente/telefono/verificar` | Destino si se conserva este recorrido. Su ubicación en el flujo beta sigue pendiente; no imponer verificación telefónica como requisito de reserva. |
 | `/patient/profile/complete` | Sin equivalente habilitado | La ruta está bloqueada por `deny_self_edit`. Mantener la denegación; no habilitar autoedición ni crear otra pantalla por renombrarla. |
 | Sin ruta actual | `/paciente/turnos` | Ubicación prevista para consultar turnos propios, estados, precio y estado de pago según la beta. Su implementación no pertenece a la migración de rutas existentes. |
@@ -143,7 +143,7 @@ Las decisiones visuales e inicios por rol registrados en `NAVIGATION_DECISIONS.m
 
 ## Cuenta e ingreso del Paciente (#371)
 
-Después de consumir correctamente un magic link, tanto `/paciente/acceso/verificar` como su entrada compatible `/access/verify` llevan a `/paciente/turnos/reservar`. No se implementa `/paciente/turnos` para completar esta navegación: Mis turnos sigue pendiente y su botón sólo muestra el aviso acordado.
+Después de consumir correctamente un magic link, tanto `/paciente/acceso/verificar` como su entrada compatible `/access/verify` llevan al recorrido real de reserva, actualmente `/paciente/turnos/crear` (#551). Mis turnos ya está implementado en `/paciente/turnos`: su encabezado contiene «Crear turno», incluso cuando hay turnos o falla la carga del historial. La navbar de Paciente sólo ofrece «Mis turnos»; crear conserva esa sección activa.
 
 La navbar muestra nombre, apellido y correo del perfil autenticado, sin DNI ni teléfono. Si el perfil aún no tiene nombre registrado, muestra «Paciente», sin inventar datos ni habilitar autoedición. La salida usa `POST /paciente/cerrar-sesion`, no el endpoint interno. El alcance de esta salida es la cookie del navegador actual: no agrega revocación global, revocación de copias previas de cookies ni desconexión de LiveViews que ya estuvieran abiertos en otras pestañas. Esas capacidades no existen en el mecanismo actual de sesión del Paciente.
 

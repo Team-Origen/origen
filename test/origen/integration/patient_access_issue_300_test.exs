@@ -88,14 +88,14 @@ defmodule Origen.Integration.PatientAccessIssue300Test do
 
     # Consume the actual local link through the public HTTP endpoint.
     old_conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{old_token}")
-    assert redirected_to(old_conn) == ~p"/paciente/turnos/reservar"
+    assert redirected_to(old_conn) == ~p"/paciente/turnos/crear"
     assert get_session(old_conn, :patient_email) == old_email
     old_authenticated_at = get_session(old_conn, :patient_authenticated_at)
     assert {:ok, _old_auth_dt, _offset} = DateTime.from_iso8601(old_authenticated_at)
 
     # A patient session can reach the patient-facing LiveView, but only renders
     # the identity belonging to that session.
-    {:ok, _old_view, old_html} = live(old_conn, ~p"/paciente/turnos/reservar")
+    {:ok, _old_view, old_html} = live(old_conn, ~p"/paciente/turnos/crear")
     assert old_html =~ "María López"
     refute old_html =~ "Julián Gómez"
 
@@ -149,13 +149,13 @@ defmodule Origen.Integration.PatientAccessIssue300Test do
              Patients.verify_patient_session(new_email, old_authenticated_at)
 
     assert {:error, {:redirect, %{to: "/paciente/acceso"}}} =
-             live(old_conn, ~p"/paciente/turnos/reservar")
+             live(old_conn, ~p"/paciente/turnos/crear")
 
     # Replacement dispatches a new real local Magic Link, which creates a fresh
     # session through the same public endpoint.
     new_token = receive_magic_token!(new_email)
     new_conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{new_token}")
-    assert redirected_to(new_conn) == ~p"/paciente/turnos/reservar"
+    assert redirected_to(new_conn) == ~p"/paciente/turnos/crear"
     assert get_session(new_conn, :patient_email) == new_email
     new_authenticated_at = get_session(new_conn, :patient_authenticated_at)
     assert {:ok, _new_auth_dt, _offset} = DateTime.from_iso8601(new_authenticated_at)
@@ -163,7 +163,7 @@ defmodule Origen.Integration.PatientAccessIssue300Test do
     assert {:ok, _verified_profile} =
              Patients.verify_patient_session(new_email, new_authenticated_at)
 
-    {:ok, _new_view, new_html} = live(new_conn, ~p"/paciente/turnos/reservar")
+    {:ok, _new_view, new_html} = live(new_conn, ~p"/paciente/turnos/crear")
     assert new_html =~ "María López"
     refute new_html =~ "Julián Gómez"
 

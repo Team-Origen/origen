@@ -87,6 +87,17 @@ Para los usuarios internos, la referencia existente de cierre de sesión es `POS
 
 El destino del logo se dejó sin definir en esta etapa porque el usuario indicó que no era necesario resolverlo. El enlace de inicio presente en el prototipo es una facilidad de demostración, no una decisión productiva aprobada. Este punto sigue abierto respecto del criterio correspondiente de #369.
 
+## Estado actual de navegación de Paciente (#551)
+
+La decisión acordada para #551 reemplaza la entrada directa «Reservar turno»:
+la navbar sólo muestra «Mis turnos» (`/paciente/turnos`), cuya pantalla incluye
+«Crear turno» en el encabezado. El asistente vive en `/paciente/turnos/crear`,
+con Mis turnos activo; las URLs de reserva anteriores redirigen allí conservando
+la consulta. El acceso por magic link mantiene su destino de reserva real,
+ahora con la URL nueva. No se modifican identidad, permisos ni cierre de sesión.
+Las referencias a «Mis turnos pendiente» y a la navbar de dos entradas en las
+secciones históricas siguientes describen #371, no el estado actual.
+
 ## Integración productiva de la navbar (#371)
 
 La implementación conecta únicamente las pantallas ya existentes; no traslada las vistas ficticias del prototipo al producto ni implementa funcionalidades pendientes. La navbar permanece visible en el borde superior durante el desplazamiento, en el flujo del documento para no superponer el contenido.
