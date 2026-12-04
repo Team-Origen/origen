@@ -15,7 +15,7 @@ Contract: `docs/sprints/contracts/392-coherencia-navegacion-mensajes.md` · base
 
 - T1 · S1, S5 · Align lifecycle labels and financial context across existing role views · worker · verified · `f03c88b`.
 - T2 · S2, S5 · Verify and close accessible feedback and agenda detail interaction gaps · worker · verified in LiveView · `7c52254`.
-- T3 · S2–S5 · Verify navigation, permission boundaries, optional photo and frontend regressions · parent · automated checks passed · `17e37fd`; independent execution unavailable (L6).
+- T3 · S2–S5 · Verify navigation, permission boundaries, optional photo and frontend regressions · parent · automated checks passed · `17e37fd`; independent Chromium focus/navigation checks passed on `2f96ef3` (L8–L9).
 - T4 · S6 · Record explicit interface approval · awaiting human review · no approval or integration claim.
 
 ## Log
@@ -32,4 +32,8 @@ L5: The 59 focused navigation, profile, payment preview, summary, and state test
 
 L6: The first full suite found two manual-approval tests with stale “Solicitado” expectations (1,326/1,328 passed, 35 skipped, eight excluded). Updated only the expected UI labels, not the asserted workflow. The independent verifier did not execute tests because its isolated snapshot rejected the setup inputs. Human approval for #393 is not recorded; browser validation and integration #394 remain separate.
 
-L7: Corrected manual-approval journey: seven tests passed. Final `mix test` on isolated local PostgreSQL: 1,328 passed, 35 skipped, eight excluded (`postgres_security`), exit 0. The suite logged deferred expiry sweeps without SQL Sandbox ownership; no reported test failed. The browser-specific behavior (actual focus, Escape, and Back/Forward) was not executed.
+L7: Corrected manual-approval journey: seven tests passed. Final `mix test` on isolated local PostgreSQL: 1,328 passed, 35 skipped, eight excluded (`postgres_security`), exit 0. The suite logged deferred expiry sweeps without SQL Sandbox ownership; no reported test failed. The browser-specific behavior was outside this ExUnit run.
+
+L8: Follow-up request: «resuelve lo del verificador para poder probar el foco y la navegación». Ran the existing candidate locally in Phoenix against isolated PostgreSQL with pre-seeded synthetic sessions for all four roles. A temporary Playwright harness drove real Chromium; no new project dependencies, authorization bypasses in product code, or product changes were needed.
+
+L9: The independent verifier repeated the Chromium checks on `2f96ef3`: exit 0, 5/5 scenarios passed. The Professional and Secretary dialogs accepted keyboard opening, contained Tab/Shift+Tab, and restored opener focus on Escape and keyboard close. Professional Agenda retained `date` on Back/Forward and reload, and updated the active section when navigating to Requests. Patient navigation between appointments and booking updated the active link after Back/Forward and reload. Administrator accounts remained accessible while direct agenda and summary access was denied. Evidence is limited to the local fixture-backed browser journeys; it is not screen-reader evidence, production integration, approval of #393, or completion of #394.

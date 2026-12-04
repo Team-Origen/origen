@@ -15,7 +15,7 @@ The server-side operation remains authoritative; do not change roles, statuses, 
 
 - T1 · S1–S6 · Implement shared agenda attendance availability and boundary refresh for both staff roles · worker · implemented, automated checks passed · `5f5978e` · Risk: item 4 (LiveView timer ordering).
 - T2 · S5–S6 · Enforce the already-approved start/end boundaries in Booking and keep lifecycle integration coverage · worker · implemented, automated checks passed · `80cd903` · Risk: item 2 (enforcement).
-- T3 · S1–S6 · Independently verify time boundaries, stale timers, rejection invariants, and regressions · verifier/parent · static review passed; independent execution timed out (L5).
+- T3 · S1–S6 · Independently verify time boundaries, stale timers, rejection invariants, and regressions · verifier/parent · independently verified on `5d8b6be` (L5, L7).
 
 ## Log
 
@@ -30,3 +30,5 @@ L4: Formatting, `git diff --check`, Phoenix compile with warnings as errors, and
 L5: Independent static review confirmed boundary comparisons within the locked transaction and stale-timer generation handling. Independent execution was unavailable: initial snapshot setup rejected an input path, then the isolated ExUnit run timed out after 120s without an ExUnit result. The parent's passing focused and full runs are separate evidence, not an independent runtime pass.
 
 L6: Review boundaries: original #393 presentation through `2f96ef3`, internal access through `50a82eb`, attendance enforcement `80cd903`, and timer/presentation `5f5978e`. No publishing or issue closure.
+
+L7: Follow-up request: «Intenta completar la verificación independiente nuevamente». Precompiled exact commit `5d8b6be` in a temporary snapshot and migrated isolated local PostgreSQL before handing it to the independent verifier. The verifier's focused `mix test --no-compile` passed 31 tests in 9.7 seconds (exit 0, `postgres_security` excluded). A temporary test additionally observed both connected staff agendas enabling assistance at the start and absence at the end without reload. The verifier confirmed rejected early actions preserve status and audit. This is real LiveView/server execution with fixtures, not a Chromium or production integration run.
