@@ -148,7 +148,7 @@ defmodule OrigenWeb.AgendaAttendanceLiveTest do
         "outcome" => "attended"
       })
 
-    assert html =~ "Todavía no podés registrar este resultado"
+    assert html =~ "Solo podés marcar asistencia desde el inicio del turno confirmado."
     assert Repo.get!(Appointment, appointment.id) == before
     assert audit_count(appointment.id, "appointment_attended") == before_audit
   end

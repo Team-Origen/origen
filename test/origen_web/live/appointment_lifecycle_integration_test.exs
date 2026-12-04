@@ -274,8 +274,26 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
       "outcome" => "attended"
     })
 
-    assert render(secretary_view) =~ "Todavía no podés registrar este resultado"
-    assert render(professional_view) =~ "Todavía no podés registrar este resultado"
+    assert render(secretary_view) =~
+             "Solo podés marcar ausencia desde el fin del turno confirmado."
+
+    assert has_element?(secretary_view, "#record-no-show-#{no_show.id}[disabled]")
+
+    refute has_element?(
+             secretary_view,
+             "#secretary-appointment-#{no_show.id} button[phx-click='record_attendance']:not([disabled])"
+           )
+
+    assert render(professional_view) =~
+             "Solo podés marcar asistencia desde el inicio del turno confirmado."
+
+    assert has_element?(professional_view, "#record-attendance-#{attended.id}[disabled]")
+
+    refute has_element?(
+             professional_view,
+             "#appointment-#{attended.id} button[phx-click='record_attendance']:not([disabled])"
+           )
+
     assert Repo.get!(Appointment, no_show.id).status == "confirmed"
     assert Repo.get!(Appointment, attended.id).status == "confirmed"
     assert audit_count(no_show.id, "appointment_no_show") == 0

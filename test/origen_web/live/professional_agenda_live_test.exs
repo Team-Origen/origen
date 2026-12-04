@@ -905,17 +905,22 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
   end
 
   test "agenda retains pending states and operations but no moved controls", ctx do
-    today = Date.utc_today()
+    tomorrow = Date.add(Date.utc_today(), 1)
 
     insert_appointment!(
       ctx.professional_id,
       ctx.patient_1.profile_id,
-      DateTime.new!(today, ~T[09:00:00], "Etc/UTC"),
-      DateTime.new!(today, ~T[09:30:00], "Etc/UTC"),
+      DateTime.new!(tomorrow, ~T[09:00:00], "Etc/UTC"),
+      DateTime.new!(tomorrow, ~T[09:30:00], "Etc/UTC"),
       "requested"
     )
 
-    {:ok, view, _} = live(put_internal_session(ctx.conn, ctx.prof_token), ~p"/profesional/agenda")
+    {:ok, view, _} =
+      live(
+        put_internal_session(ctx.conn, ctx.prof_token),
+        ~p"/profesional/agenda?date=#{Date.to_iso8601(tomorrow)}"
+      )
+
     assert has_element?(view, ".border-amber-200", "Pendiente de aprobación")
     assert has_element?(view, "[phx-click=open_cancellation]")
     assert has_element?(view, "#create-professional-appointment")

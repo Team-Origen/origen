@@ -42,8 +42,7 @@ defmodule OrigenWeb.SecretaryAgendaLive do
          cancellation_reason: "",
          feedback: nil,
          organization_timezone: Application.fetch_env!(:origen, :organization_timezone),
-         professional_names: %{},
-         lifecycle_statuses: @lifecycle_statuses
+         professional_names: %{}
        )
        |> load_history()}
     else
@@ -88,8 +87,18 @@ defmodule OrigenWeb.SecretaryAgendaLive do
   def handle_event("open_cancellation", %{"appointment_id" => id}, socket) do
     case parse_id(id) do
       {:ok, appointment_id} ->
+        socket = load_history(socket)
+
+        eligible? =
+          Enum.any?(socket.assigns.appointments, fn appointment ->
+            appointment.id == appointment_id and cancellable?(appointment, socket.assigns.now)
+          end)
+
         {:noreply,
-         assign(socket, cancellation_appointment_id: appointment_id, cancellation_reason: "")}
+         assign(socket,
+           cancellation_appointment_id: if(eligible?, do: appointment_id),
+           cancellation_reason: ""
+         )}
 
       :error ->
         {:noreply, put_flash(socket, :error, "El identificador del turno no es válido.")}
@@ -118,8 +127,15 @@ defmodule OrigenWeb.SecretaryAgendaLive do
        |> put_flash(:info, "Turno cancelado y conservado en el historial.")
        |> load_history()}
     else
-      :error -> {:noreply, put_flash(socket, :error, "El identificador del turno no es válido.")}
-      {:error, reason} -> {:noreply, put_flash(socket, :error, lifecycle_error_message(reason))}
+      :error ->
+        {:noreply, put_flash(socket, :error, "El identificador del turno no es válido.")}
+
+      {:error, error} ->
+        {:noreply,
+         socket
+         |> assign(cancellation_reason: reason)
+         |> load_history()
+         |> put_flash(:error, lifecycle_error_message(error))}
     end
   end
 
@@ -142,8 +158,14 @@ defmodule OrigenWeb.SecretaryAgendaLive do
        |> put_flash(:info, "Se registró la #{label} del turno.")
        |> load_history()}
     else
-      :error -> {:noreply, put_flash(socket, :error, "El identificador del turno no es válido.")}
-      {:error, reason} -> {:noreply, put_flash(socket, :error, lifecycle_error_message(reason))}
+      :error ->
+        {:noreply, put_flash(socket, :error, "El identificador del turno no es válido.")}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> load_history()
+         |> put_flash(:error, attendance_error_message(reason, outcome))}
     end
   end
 
@@ -168,6 +190,8 @@ defmodule OrigenWeb.SecretaryAgendaLive do
   end
 
   defp load_history(socket) do
+    socket = assign(socket, now: DateTime.utc_now())
+
     case Booking.list_appointment_history(socket.assigns.current_internal_session) do
       {:ok, history} ->
         appointments = Enum.filter(history, &same_date?(&1.start_time, socket.assigns.date))
@@ -234,6 +258,22 @@ defmodule OrigenWeb.SecretaryAgendaLive do
   end
 
   defp parse_id(_value), do: :error
+
+  defp cancellable?(appointment, now) do
+    to_string(appointment.status) in @lifecycle_statuses and
+      DateTime.compare(now, appointment.start_time) == :lt
+  end
+
+  defp attendance_error_message(:attendance_not_allowed, "attended"),
+    do: "Solo podés marcar asistencia desde el inicio del turno confirmado."
+
+  defp attendance_error_message(:attendance_not_allowed, "no_show"),
+    do: "Solo podés marcar ausencia desde el fin del turno confirmado."
+
+  defp attendance_error_message(reason, _outcome), do: lifecycle_error_message(reason)
+
+  defp lifecycle_error_message(:cancellation_not_allowed),
+    do: "Solo podés cancelar un turno solicitado o confirmado antes de su inicio."
 
   defp lifecycle_error_message(:cancellation_reason_required),
     do: "Indicá un motivo para cancelar el turno."
@@ -395,7 +435,7 @@ defmodule OrigenWeb.SecretaryAgendaLive do
 
               <div class="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
                 <button
-                  :if={to_string(appointment.status) in @lifecycle_statuses}
+                  :if={cancellable?(appointment, @now)}
                   type="button"
                   id={"cancel-appointment-#{appointment.id}"}
                   phx-click="open_cancellation"
@@ -415,7 +455,9 @@ defmodule OrigenWeb.SecretaryAgendaLive do
               </div>
 
               <.form
-                :if={@cancellation_appointment_id == appointment.id}
+                :if={
+                  @cancellation_appointment_id == appointment.id and cancellable?(appointment, @now)
+                }
                 for={%{}}
                 as={:cancellation}
                 id={"appointment-cancellation-form-#{appointment.id}"}
@@ -440,7 +482,7 @@ defmodule OrigenWeb.SecretaryAgendaLive do
                   required
                   placeholder="Escribí el motivo de la cancelación"
                   class="w-full rounded-md border-rose-200 bg-white text-stone-900 placeholder:text-stone-500 text-sm"
-                ></textarea>
+                >{@cancellation_reason}</textarea>
                 <p class="text-xs text-rose-800">
                   El motivo queda visible en el historial autorizado del paciente.
                 </p>
