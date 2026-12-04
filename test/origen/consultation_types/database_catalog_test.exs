@@ -42,6 +42,7 @@ defmodule Origen.ConsultationTypes.DatabaseCatalogTest do
                name: "Consulta real",
                interval_count: 2,
                exact_price_ars: price,
+               color: "#0A7C86",
                status: :active
              } = public
            ] = snapshot.consultation_types
@@ -50,7 +51,7 @@ defmodule Origen.ConsultationTypes.DatabaseCatalogTest do
     assert Decimal.equal?(price, "21500.50")
 
     assert Enum.sort(Map.keys(public)) ==
-             Enum.sort([:id, :name, :interval_count, :exact_price_ars, :status])
+             Enum.sort([:id, :name, :interval_count, :exact_price_ars, :color, :status])
 
     assert {:ok, before} = ConsultationTypes.get_own_configuration(principal)
 

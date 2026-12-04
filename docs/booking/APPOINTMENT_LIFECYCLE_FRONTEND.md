@@ -434,3 +434,14 @@ La comprobación de contraste es DOM/CSS, no visual en navegador. La suite
 global y la carrera profesional optativa no se reejecutaron para estas
 correcciones; sus cifras anteriores son históricas. No se publicaron cambios
 ni se cerraron issues, ni se infiere aceptación humana integral.
+
+## Presentación compartida de reserva (#551)
+
+`ProfessionalBookingDemoSteps` ofrece una lista seleccionable reutilizable y
+opciones de contexto para los pasos de reserva. Profesional conserva sus
+valores por defecto y sus controladores de selección existentes; el componente
+sólo presenta datos y no agrega permisos ni operaciones de reserva.
+
+El catálogo público persistido incluye el color configurado de cada consulta
+activa. La proyección conserva su alcance por profesional, los filtros y las
+validaciones existentes; no requiere una migración ni otra fuente de colores.
