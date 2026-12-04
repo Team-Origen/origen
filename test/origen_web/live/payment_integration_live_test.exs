@@ -235,9 +235,15 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
   test "cards keep lifecycle controls and open the original staged dialog without inline financial forms",
        context do
-    appointment = appointment(context.fixture, status: "confirmed")
+    start_time = DateTime.add(today(), 1, :day)
+    appointment = appointment(context.fixture, status: "confirmed", start_time: start_time)
     id = appointment.id
-    {:ok, view, _} = live(internal_conn(context.professional), "/profesional/agenda")
+
+    {:ok, view, _} =
+      live(
+        internal_conn(context.professional),
+        "/profesional/agenda?date=#{Date.to_iso8601(DateTime.to_date(start_time))}"
+      )
 
     assert has_element?(
              view,
@@ -247,8 +253,8 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
     assert has_element?(view, "#view-turn-#{id}.border-sky-300.text-sky-700")
     assert has_element?(view, "#cancel-appointment-#{id}", "Cancelar con motivo")
-    assert has_element?(view, "#appointment-#{id} [phx-value-outcome='attended']")
-    assert has_element?(view, "#appointment-#{id} [phx-value-outcome='no_show']")
+    refute has_element?(view, "#appointment-#{id} [phx-value-outcome='attended']")
+    refute has_element?(view, "#appointment-#{id} [phx-value-outcome='no_show']")
     refute has_element?(view, "#appointment-#{id} form[phx-submit='update_price']")
     refute has_element?(view, "#appointment-#{id} form[phx-submit='register_payment']")
     refute has_element?(view, "[role='dialog']")
@@ -277,6 +283,31 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
     assert Decimal.equal?(price, "100.00")
     assert {:ok, []} = Booking.list_payment_actions(context.professional, id)
+
+    elapsed_start_time = DateTime.add(today(), -1, :day)
+
+    elapsed_appointment =
+      appointment(context.fixture, status: "confirmed", start_time: elapsed_start_time)
+
+    elapsed_id = elapsed_appointment.id
+
+    {:ok, elapsed_view, _} =
+      live(
+        internal_conn(context.professional),
+        "/profesional/agenda?date=#{Date.to_iso8601(DateTime.to_date(elapsed_start_time))}"
+      )
+
+    assert has_element?(
+             elapsed_view,
+             "#appointment-#{elapsed_id} [phx-value-outcome='attended']"
+           )
+
+    assert has_element?(
+             elapsed_view,
+             "#appointment-#{elapsed_id} [phx-value-outcome='no_show']"
+           )
+
+    refute has_element?(elapsed_view, "#cancel-appointment-#{elapsed_id}")
 
     {:ok, history_view, _} =
       live(internal_conn(context.professional), "/profesional/agenda/historial")

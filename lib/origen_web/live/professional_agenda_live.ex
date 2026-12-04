@@ -29,8 +29,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
        appointments: [],
        cancellation_appointment_id: nil,
        cancellation_reason: "",
-       organization_timezone: Application.fetch_env!(:origen, :organization_timezone),
-       lifecycle_statuses: @lifecycle_statuses
+       organization_timezone: Application.fetch_env!(:origen, :organization_timezone)
      )
      |> load_agenda(date)}
   end
@@ -101,9 +100,17 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
   def handle_event("open_cancellation", %{"appointment_id" => id_str}, socket) do
     case parse_appointment_id(id_str) do
       {:ok, appointment_id} ->
+        socket = load_agenda(socket, socket.assigns.date)
+
+        eligible? =
+          Enum.any?(socket.assigns.appointments, fn appointment ->
+            appointment.id == appointment_id and
+              cancellable?(appointment, socket.assigns.cancellation_now)
+          end)
+
         {:noreply,
          assign(socket,
-           cancellation_appointment_id: appointment_id,
+           cancellation_appointment_id: if(eligible?, do: appointment_id),
            cancellation_reason: ""
          )}
 
@@ -146,8 +153,12 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
       :error ->
         {:noreply, put_flash(socket, :error, "El identificador del turno no es válido.")}
 
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, lifecycle_error_message(reason))}
+      {:error, error} ->
+        {:noreply,
+         socket
+         |> assign(cancellation_reason: reason)
+         |> load_agenda(socket.assigns.date)
+         |> put_flash(:error, lifecycle_error_message(error))}
     end
   end
 
@@ -173,7 +184,10 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
              |> load_agenda(socket.assigns.date)}
 
           {:error, reason} ->
-            {:noreply, put_flash(socket, :error, lifecycle_error_message(reason))}
+            {:noreply,
+             socket
+             |> load_agenda(socket.assigns.date)
+             |> put_flash(:error, attendance_error_message(reason, outcome))}
         end
 
       :error ->
@@ -199,6 +213,29 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
     end
   end
 
+  defp cancellable?(appointment, now) do
+    to_string(appointment.status) in @lifecycle_statuses and
+      DateTime.compare(now, appointment.start_time) == :lt
+  end
+
+  defp attendance_allowed?(appointment, outcome, now) do
+    threshold = if outcome == :attended, do: appointment.start_time, else: appointment.end_time
+
+    to_string(appointment.status) == "confirmed" and
+      DateTime.compare(now, threshold) != :lt
+  end
+
+  defp attendance_error_message(:attendance_not_allowed, "attended"),
+    do: "Solo podés marcar asistencia desde el inicio del turno confirmado."
+
+  defp attendance_error_message(:attendance_not_allowed, "no_show"),
+    do: "Solo podés marcar ausencia desde el fin del turno confirmado."
+
+  defp attendance_error_message(reason, _outcome), do: lifecycle_error_message(reason)
+
+  defp lifecycle_error_message(:cancellation_not_allowed),
+    do: "Solo podés cancelar un turno solicitado o confirmado antes de su inicio."
+
   defp lifecycle_error_message(:cancellation_reason_required),
     do: "Indicá un motivo para cancelar el turno."
 
@@ -219,6 +256,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
 
   defp load_agenda(socket, date) do
     principal = socket.assigns.current_internal_session
+    socket = assign(socket, cancellation_now: DateTime.utc_now())
 
     case Booking.get_professional_agenda(principal, %{date: date}) do
       {:ok, %{appointments: appointments}} ->
@@ -429,7 +467,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                     class="pt-2 flex flex-wrap items-center gap-2"
                   >
                     <button
-                      :if={to_string(appt.status) in @lifecycle_statuses}
+                      :if={cancellable?(appt, @cancellation_now)}
                       type="button"
                       id={"cancel-appointment-#{appt.id}"}
                       phx-click="open_cancellation"
@@ -439,7 +477,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                       Cancelar con motivo
                     </button>
                     <button
-                      :if={to_string(appt.status) == "confirmed"}
+                      :if={attendance_allowed?(appt, :attended, @cancellation_now)}
                       type="button"
                       phx-click="record_attendance"
                       phx-value-appointment_id={appt.id}
@@ -449,7 +487,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                       Marcar asistencia
                     </button>
                     <button
-                      :if={to_string(appt.status) == "confirmed"}
+                      :if={attendance_allowed?(appt, :no_show, @cancellation_now)}
                       type="button"
                       phx-click="record_attendance"
                       phx-value-appointment_id={appt.id}
@@ -464,7 +502,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                     />
                   </div>
 
-                  <%= if @cancellation_appointment_id == appt.id do %>
+                  <%= if @cancellation_appointment_id == appt.id and cancellable?(appt, @cancellation_now) do %>
                     <.form
                       for={%{}}
                       as={:cancellation}

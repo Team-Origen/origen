@@ -40,7 +40,10 @@ defmodule OrigenWeb.PatientAppointmentsLive do
              |> load_history()}
 
           {:error, reason} ->
-            {:noreply, assign(socket, feedback: {:error, cancellation_error(reason)})}
+            {:noreply,
+             socket
+             |> assign(feedback: {:error, cancellation_error(reason)})
+             |> load_history()}
         end
 
       :error ->
