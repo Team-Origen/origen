@@ -3,7 +3,8 @@ defmodule OrigenWeb.UrlMigrationTest do
 
   @aliases [
     {"/access", "/paciente/acceso"},
-    {"/patient/calendar", "/paciente/turnos/reservar"},
+    {"/patient/calendar", "/paciente/turnos/crear"},
+    {"/paciente/turnos/reservar", "/paciente/turnos/crear"},
     {"/patient/phone/verify", "/paciente/telefono/verificar"},
     {"/admin/internal", "/administrador/cuentas"}
   ]
@@ -41,7 +42,7 @@ defmodule OrigenWeb.UrlMigrationTest do
   end
 
   test "canonical protected patient screens retain session checks", %{conn: conn} do
-    for path <- ["/paciente/turnos/reservar", "/paciente/telefono/verificar"] do
+    for path <- ["/paciente/turnos/crear", "/paciente/telefono/verificar"] do
       assert conn |> recycle() |> get(path) |> redirected_to() == "/paciente/acceso"
     end
   end
@@ -72,7 +73,7 @@ defmodule OrigenWeb.UrlMigrationTest do
       end
 
     response = get(conn, "/access/verify?" <> URI.encode_query(%{"token" => token}))
-    assert redirected_to(response) == "/paciente/turnos/reservar"
+    assert redirected_to(response) == "/paciente/turnos/crear"
     assert get_session(response, :patient_email) == email
     replay = conn |> recycle() |> get("/access/verify?" <> URI.encode_query(%{"token" => token}))
     assert redirected_to(replay) == "/paciente/acceso"

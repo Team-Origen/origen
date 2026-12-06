@@ -19,7 +19,7 @@ defmodule Origen.ConsultationTypes.DatabaseCatalog do
   defp snapshot(owner_id, reference) do
     case Repo.query(
            """
-           SELECT s.interval_minutes, t.id, t.name, t.interval_count, t.exact_price_ars
+           SELECT s.interval_minutes, t.id, t.name, t.interval_count, t.exact_price_ars, t.color
            FROM agenda_settings s
            JOIN internal_accounts a ON a.id = s.owner_account_id
            LEFT JOIN consultation_types t
@@ -32,12 +32,13 @@ defmodule Origen.ConsultationTypes.DatabaseCatalog do
          ) do
       {:ok, %{rows: [[interval | _] | _] = rows}} ->
         types =
-          for [_interval, id, name, count, price] <- rows, not is_nil(id) do
+          for [_interval, id, name, count, price, color] <- rows, not is_nil(id) do
             %{
               id: Ecto.UUID.load!(id),
               name: name,
               interval_count: count,
               exact_price_ars: price,
+              color: color,
               status: :active
             }
           end

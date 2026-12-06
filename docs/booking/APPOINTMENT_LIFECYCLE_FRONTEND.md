@@ -11,12 +11,14 @@ alcance, estado y límite temporal en cada operación.
   `Origen.Booking.list_appointment_history/2` cada vez que se ingresa a la
   pantalla. Incluye `requested`, `confirmed`, `expired`, `cancelled`,
   `attended` y `no_show`.
-- La navegación de Paciente usa la navbar compartida de `RoleNavigation` y
-  permite pasar entre `/paciente/turnos` y `/paciente/turnos/reservar`. La
+- La navegación de Paciente usa la navbar compartida de `RoleNavigation`, con
+  «Mis turnos» como única sección. El botón «Crear turno» del encabezado de
+  `/paciente/turnos` abre `/paciente/turnos/crear`, incluso con historial existente
+  o error de carga. No hay un enlace de reserva independiente en la navbar. La
   identidad cargada por `PatientSessionAuthLive` conserva el nombre de cuenta,
   correo y el cierre de sesión de Paciente (`POST /paciente/cerrar-sesion`)
   tanto en el historial como en la reserva.
-- La disponibilidad de `/paciente/turnos/reservar` se actualiza periódicamente
+- La disponibilidad de `/paciente/turnos/crear` se actualiza periódicamente
   mientras la sesión LiveView está conectada. Conserva la selección si el
   horario sigue libre y la descarta si deja de estar disponible; no hace falta
   cambiar la fecha o el filtro para ver las tarjetas actuales.
@@ -38,6 +40,92 @@ alcance, estado y límite temporal en cada operación.
 La pantalla no permite asistencia, ausencia, pagos ni reprogramación directa.
 Cambiar fecha, hora o tipo requiere el flujo existente de cancelar y reservar
 nuevamente.
+
+## Crear turno en cuatro pasos (#551)
+
+1. **Profesional:** listado de filas con nombre y especialidad y botón «Elegir»,
+   reutilizando el mismo componente de listado que usa Profesional para elegir
+   pacientes. La fila seleccionada queda resaltada; sólo incluye profesionales
+   elegibles. No hay búsqueda textual nueva ni selección de otro paciente:
+   la identidad es la de la sesión autenticada.
+2. **Consulta:** tarjetas con nombre, color, precio ARS y duración. El círculo usa
+   el color guardado para ese tipo de consulta, expuesto por la proyección pública
+   existente del catálogo. Cambiar el profesional recarga su catálogo; cambiar
+   la consulta descarta el horario.
+3. **Fecha y horario:** seleccionar una fecha y un horario disponible, luego
+   continuar. Elegir un horario no lo bloquea. El refresco cada cinco segundos
+   conserva la selección si sigue libre; si desaparece durante la revisión,
+   vuelve a este paso.
+4. **Confirmación:** revisar profesional, consulta, importe, fecha y horario.
+   «Volver» permite corregir; «Cancelar y volver a mis turnos» abandona el recorrido.
+   Confirmar invoca `Origen.Appointments.BookingService.reserve/2`, con sus
+   validaciones y transacción existentes. Muestra «Turno confirmado» o «Solicitud
+   enviada» según el modo de aprobación, sin duplicar una confirmación exitosa.
+
+Se reutilizan `selection_list`, `progress`, `consultation`, `schedule` y `confirmation` de
+`ProfessionalBookingDemoSteps`; sus valores por defecto conservan el recorrido
+Profesional y el modo demo. Paciente aporta proyecciones de catálogo/horarios y
+contexto propio, sin copiar búsqueda por DNI, alta asistida ni permisos internos.
+No se creó un segundo motor ni se cambiaron contratos del dominio.
+
+Las entradas anteriores `/paciente/turnos/reservar` y `/patient/calendar`
+redirigen al asistente conservando la cadena de consulta. La ruta nueva mantiene
+los controles de sesión existentes. Los pasos preparatorios no crean turnos ni
+relaciones; consultar disponibilidad sí puede expirar solicitudes vencidas, tal
+como ya hacía el backend. Recargar reinicia el asistente sin crear una reserva.
+
+### Evidencia de #551
+
+- Ajuste de listado y colores: RED observado (32/35 aprobadas, tres regresiones
+  esperadas); GREEN de catálogo real, Paciente, Profesional y demo: 101 aprobadas.
+  Las pruebas verifican el listado y la selección con controles renderizados,
+  ausencia de reserva/relación durante selección y dos colores persistidos
+  distintos en el paso de consulta. Dos aserciones anteriores de `<option>`
+  se migraron a los botones del listado. Tidewave confirmó la elección de ambos
+  profesionales del entorno de prueba, vuelta al listado y círculos con colores
+  distintos realmente pintados; se comprobaron escritorio y viewport angosto sin
+  desborde horizontal medido. Esta revisión no creó otro turno.
+- La revisión independiente del ajuste de listado/color no encontró bloqueos en
+  código, pero no pudo ejecutar sus pruebas ni comprobar formato: Hex no estaba
+  disponible en su entorno aislado (salida 1 antes de compilar). Es evidencia
+  independiente estática, no una ejecución aprobada. Tras validar visualmente
+  la implementación de forma manual, el usuario aceptó cerrar el ajuste con esa
+  salvedad y los tres fallos preexistentes de pruebas documentados abajo.
+  No se instalaron dependencias ni se reintentó la comprobación; el cierre por
+  aceptación humana no convierte las verificaciones no ejecutadas en aprobadas.
+
+- Se observó el recorrido Profesional real en Tidewave hasta el paso 4 antes de
+  implementar, sin confirmar un turno. También se revisaron Mis turnos y la
+  reserva anterior de Paciente. No se publican datos personales ni tokens.
+- Pruebas directas de Paciente/Profesional y persistencia: 53 aprobadas. La
+  verificación independiente añadió un caso de catálogo modificado entre revisión
+  y confirmación: 54 aprobadas con el probe adicional. El resumen exitoso usa el
+  nombre, duración y precio realmente devueltos por la reserva.
+- Suite completa aislada tras el ajuste de listado/color
+  (`MIX_TEST_PARTITION=_issue551`): 1397 de 1400 aprobadas,
+  35 omitidas y 8 excluidas; salida 2. Los tres fallos de `AppointmentTest`
+  (`changing the date/hour/consultation type`, `:cancellation_not_allowed`) se
+  reprodujeron también en HEAD sin la implementación. No se corrigieron como
+  parte de #551.
+- Formato y `git diff --check`: salida 0. Verificación independiente del bloqueo
+  de snapshot y su corrección: aprobada. RDD desactivado, sin revisión nativa.
+- **Navegador real (Tidewave):** con sesión de un paciente ficticio se recorrieron
+  los cuatro pasos, estado sin horarios, vuelta entre pasos y cambios de consulta
+  y profesional. Esos cambios limpiaron el horario previo y deshabilitaron
+  Continuar hasta elegir otro. Se revisó a 1280 × 900 y en viewport angosto
+  de aproximadamente 390 × 844, sin desborde horizontal medido en selección
+  de horarios, revisión y resultado. La evidencia es snapshot del navegador y
+  medición DOM; no se adjuntaron imágenes ni se afirma una auditoría pixel a pixel.
+- La confirmación real creó el turno ficticio `#101` (04/12/2026, 09:30–10:00,
+  ARS 15.000,00), mostrado como confirmado en el resultado y en Mis turnos incluso
+  después de recargar. Se conservó ese registro de prueba; no se eliminaron datos.
+  La confirmación manual quedó cubierta por las pruebas automatizadas, no por
+  una segunda reserva en navegador.
+- En navegador, ambas entradas antiguas conservaron exactamente
+  `?from=issue551%2Fbrowser&flag` al llegar a `/paciente/turnos/crear` y reiniciaron
+  el paso 1. Cancelar regresó a Mis turnos. La navbar no mostró reserva y el botón
+  Crear turno permaneció dentro de Mis turnos. No quedan comprobaciones finales
+  de navegador pendientes para este alcance.
 
 ## Verificación
 

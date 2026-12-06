@@ -140,7 +140,14 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
              "Mis turnos"
            )
 
-    assert has_element?(view, "#nav-book[href='/paciente/turnos/reservar']", "Reservar turno")
+    refute has_element?(view, "#nav-book")
+
+    assert has_element?(
+             view,
+             "#create-patient-appointment[href='/paciente/turnos/crear']",
+             "Crear turno"
+           )
+
     assert has_element?(view, "#navigation-patient-email", principal.patient_email)
 
     assert has_element?(

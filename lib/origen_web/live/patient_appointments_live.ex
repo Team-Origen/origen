@@ -156,6 +156,13 @@ defmodule OrigenWeb.PatientAppointmentsLive do
           <p class="mt-2 text-sm text-stone-600">
             Consultá tus turnos actuales y el historial de solicitudes, cancelaciones y resultados.
           </p>
+          <.link
+            id="create-patient-appointment"
+            navigate={~p"/paciente/turnos/crear"}
+            class="mt-4 inline-flex rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-secondary-700"
+          >
+            Crear turno
+          </.link>
         </header>
 
         <div
@@ -190,12 +197,6 @@ defmodule OrigenWeb.PatientAppointmentsLive do
           <p class="mx-auto mt-1 max-w-md text-sm text-stone-600">
             Cuando reserves un turno o recibas una actualización, va a aparecer acá.
           </p>
-          <.link
-            navigate={~p"/paciente/turnos/reservar"}
-            class="mt-5 inline-flex rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-secondary-700"
-          >
-            Reservar un turno
-          </.link>
         </section>
 
         <section

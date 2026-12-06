@@ -9,6 +9,8 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
 
   use OrigenWeb.LiveViewCase, async: false
 
+  import OrigenWeb.PatientBookingWizardHelpers
+
   alias Ecto.Adapters.SQL
 
   alias Origen.{
@@ -150,12 +152,13 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
              )
 
       patient_conn_1 = magic_link_patient_conn!(ctx.patient_1.email)
-      {:ok, pat_view, _} = live(patient_conn_1, ~p"/paciente/turnos/reservar")
+      {:ok, pat_view, _} = live(patient_conn_1, ~p"/paciente/turnos/crear")
+      _ = advance_patient_booking(pat_view)
 
       assert has_element?(
                pat_view,
-               "#role-navigation #nav-book[href='/paciente/turnos/reservar'][aria-current='page']",
-               "Reservar turno"
+               "#role-navigation #nav-turns[href='/paciente/turnos'][aria-current='page']",
+               "Mis turnos"
              )
 
       # =========================================================================
@@ -982,18 +985,21 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
   # ===========================================================================
 
   defp book_as_patient_live!(patient_conn, prof, patient, date, time_str, expected_status) do
-    {:ok, view, _html} = live(patient_conn, ~p"/paciente/turnos/reservar")
+    {:ok, view, _html} = live(patient_conn, ~p"/paciente/turnos/crear")
+    _ = advance_patient_booking(view)
 
     render_change(view, "change_prof", %{"prof_id" => to_string(prof.id)})
     render_change(view, "change_type", %{"type_id" => prof.type_id})
+    advance_patient_booking(view)
     render_change(view, "change_date", %{"date" => Date.to_iso8601(date)})
 
     slot_id = "SLOT-#{Date.to_iso8601(date)}-#{String.replace(time_str, ":", "")}"
 
     view
-    |> element(~s(button[phx-value-slot_id="#{slot_id}"]))
+    |> element(~s(button[phx-value-id="#{slot_id}"]))
     |> render_click()
 
+    review_patient_booking(view)
     html = render_click(view, "confirm_booking")
 
     case expected_status do
@@ -1266,7 +1272,7 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
       end
 
     conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{token}")
-    assert redirected_to(conn) == ~p"/paciente/turnos/reservar"
+    assert redirected_to(conn) == ~p"/paciente/turnos/crear"
     conn
   end
 

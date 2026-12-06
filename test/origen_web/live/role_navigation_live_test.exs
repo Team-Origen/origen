@@ -171,13 +171,13 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
 
     for {path, active} <- [
           {"/paciente/turnos", "turns"},
-          {"/paciente/turnos/reservar", "book"},
+          {"/paciente/turnos/crear", "turns"},
           {"/paciente/telefono/verificar", nil}
         ] do
       {:ok, view, _html} = live(conn, path)
       assert_sticky_nav(view, "patient")
       assert has_element?(view, "#nav-turns[href='/paciente/turnos']", "Mis turnos")
-      assert has_element?(view, "#nav-book[href='/paciente/turnos/reservar']", "Reservar turno")
+      refute has_element?(view, "#nav-book")
 
       if active do
         assert has_element?(view, "#nav-#{active}[aria-current='page']")
@@ -234,7 +234,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
     assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), "/administrador/cuentas")
 
     assert {:error, {:redirect, %{to: "/paciente/acceso"}}} =
-             live(build_conn(), "/paciente/turnos/reservar")
+             live(build_conn(), "/paciente/turnos/crear")
   end
 
   defp assert_page_title(html, expected) do

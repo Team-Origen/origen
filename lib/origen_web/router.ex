@@ -58,6 +58,7 @@ defmodule OrigenWeb.Router do
 
     get "/access", LegacyUrlController, :access
     get "/patient/calendar", LegacyUrlController, :booking
+    get "/paciente/turnos/reservar", LegacyUrlController, :booking
     get "/patient/phone/verify", LegacyUrlController, :phone
 
     live "/paciente/acceso", PatientAccessLive, :index
@@ -69,7 +70,7 @@ defmodule OrigenWeb.Router do
       on_mount: [{OrigenWeb.PatientSessionAuthLive, :ensure_authenticated}] do
       live "/paciente/telefono/verificar", PatientPhoneVerificationLive, :index
       live "/paciente/turnos", PatientAppointmentsLive, :index
-      live "/paciente/turnos/reservar", PatientBookingCalendarLive, :index
+      live "/paciente/turnos/crear", PatientBookingCalendarLive, :index
     end
 
     live_session :patient_profile_edit,

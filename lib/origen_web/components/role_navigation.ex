@@ -181,8 +181,7 @@ defmodule OrigenWeb.RoleNavigation do
 
   defp items(:patient) do
     [
-      {"turns", "Mis turnos", ~p"/paciente/turnos"},
-      {"book", "Reservar turno", ~p"/paciente/turnos/reservar"}
+      {"turns", "Mis turnos", ~p"/paciente/turnos"}
     ]
   end
 

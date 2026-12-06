@@ -2,6 +2,7 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
   use OrigenWeb, :live_view
 
   alias Origen.{Appointments.Calendar, ConsultationTypes, Patients}
+  alias OrigenWeb.ProfessionalBookingDemoSteps
 
   @generic_booking_error "No se pudo completar la reserva. Volvé a intentar más tarde."
   @stale_slot_error "Ese horario ya no está disponible. Actualizamos la disponibilidad; elegí otro horario."
@@ -23,6 +24,7 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
     {:ok,
      assign(socket,
        email: email,
+       step: 1,
        profile: profile,
        ready?: ready?,
        professionals: profs,
@@ -54,6 +56,46 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
   end
 
   @impl true
+  def handle_event(event, _params, %{assigns: %{booking_result: result}} = socket)
+      when not is_nil(result) and event != "clear_slot",
+      do: {:noreply, socket}
+
+  def handle_event("next_booking_step", _params, socket) do
+    step = socket.assigns.step
+
+    allowed? =
+      case step do
+        1 -> not is_nil(socket.assigns.prof_id)
+        2 -> not is_nil(socket.assigns.selected_type) and is_nil(socket.assigns.catalog_error)
+        3 -> not is_nil(socket.assigns.selected_slot) and is_nil(socket.assigns.error)
+        _ -> false
+      end
+
+    {:noreply, if(allowed?, do: assign(socket, step: step + 1), else: socket)}
+  end
+
+  def handle_event("go_booking_step", %{"step" => value}, socket) when is_binary(value) do
+    case Integer.parse(value) do
+      {step, ""} when step >= 1 and step < socket.assigns.step ->
+        {:noreply, assign(socket, step: step) |> clear_flash(:error)}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_event("select_consultation", %{"id" => id}, socket),
+    do: handle_event("change_type", %{"type_id" => id}, socket)
+
+  def handle_event("change_booking_date", params, socket),
+    do: handle_event("change_date", params, socket)
+
+  def handle_event("select_booking_slot", %{"id" => id}, socket),
+    do: handle_event("select_slot", %{"slot_id" => id}, socket)
+
+  def handle_event("select_professional", %{"id" => id}, socket),
+    do: handle_event("change_prof", %{"prof_id" => id}, socket)
+
   def handle_event("change_prof", %{"prof_id" => id}, socket) do
     case Enum.find(socket.assigns.professionals, &same_id?(&1.id, id)) do
       nil ->
@@ -65,6 +107,7 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
 
         {:noreply,
          assign(socket,
+           step: 1,
            prof_id: professional.id,
            consultation_types: types,
            catalog_error: catalog_error,
@@ -88,6 +131,7 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
       type ->
         {:noreply,
          assign(socket,
+           step: 2,
            selected_type_id: type.id,
            selected_type: type,
            selected_slot: nil,
@@ -104,6 +148,7 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
       {:ok, date} ->
         {:noreply,
          assign(socket,
+           step: min(socket.assigns.step, 3),
            date: date,
            selected_slot: nil,
            booking_result: nil,
@@ -122,6 +167,7 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
       {:ok, step} ->
         {:noreply,
          assign(socket,
+           step: min(socket.assigns.step, 3),
            date: Date.add(socket.assigns.date, step),
            selected_slot: nil,
            booking_result: nil,
@@ -134,6 +180,9 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
         {:noreply, socket}
     end
   end
+
+  def handle_event("select_slot", _params, %{assigns: %{step: step}} = socket) when step != 3,
+    do: {:noreply, socket}
 
   def handle_event("select_slot", %{"slot_id" => id}, socket) do
     case Enum.find(
@@ -159,7 +208,12 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
 
     socket =
       socket
-      |> assign(selected_slot: nil, booking_result: nil, booking_in_progress?: false)
+      |> assign(
+        step: if(refresh_schedule?, do: 1, else: 3),
+        selected_slot: nil,
+        booking_result: nil,
+        booking_in_progress?: false
+      )
       |> clear_flash(:error)
 
     socket = if refresh_schedule?, do: load_schedule(socket), else: socket
@@ -198,7 +252,7 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
              )}
 
           {:error, :overlap_detected} ->
-            socket = assign(socket, selected_slot: nil, booking_in_progress?: false)
+            socket = assign(socket, step: 3, selected_slot: nil, booking_in_progress?: false)
 
             {:noreply,
              socket
@@ -260,6 +314,9 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
     socket
   end
 
+  defp reconcile_selected_slot(%{assigns: %{booking_result: result}} = socket)
+       when not is_nil(result), do: socket
+
   defp reconcile_selected_slot(%{assigns: %{selected_slot: nil}} = socket), do: socket
 
   defp reconcile_selected_slot(socket) do
@@ -269,8 +326,15 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
         &same_id?(&1.id, socket.assigns.selected_slot.id)
       )
 
-    assign(socket, selected_slot: selected_slot)
+    socket = assign(socket, selected_slot: selected_slot)
+
+    if is_nil(selected_slot) and socket.assigns.step == 4,
+      do: assign(socket, step: 3),
+      else: socket
   end
+
+  defp booking_selection(%{assigns: %{step: step}}) when step != 4,
+    do: {:error, :invalid_selection}
 
   defp booking_selection(%{assigns: assigns}) do
     with true <- assigns.ready?,
@@ -354,287 +418,211 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
          _ -> d
        end)
 
-  defp status_label("confirmed"), do: "Confirmado"
-  defp status_label("requested"), do: "Pendiente de aprobación"
-  defp status_label(_status), do: "Procesando"
+  defp selected_professional(assigns),
+    do: Enum.find(assigns.professionals, &same_id?(&1.id, assigns.prof_id))
+
+  defp consultation_projection(%{booking_result: result} = assigns) when not is_nil(result) do
+    [
+      %{
+        id: assigns.selected_type_id,
+        name: result.consultation_type_name,
+        color: Map.get(assigns.selected_type, :color, "#0A3847"),
+        duration_minutes: result.duration_minutes,
+        exact_price_ars: result.exact_price_ars
+      }
+    ]
+  end
+
+  defp consultation_projection(assigns) do
+    Enum.map(assigns.consultation_types, fn type ->
+      Map.merge(type, %{
+        color: Map.get(type, :color, "#0A3847"),
+        duration_minutes: type.interval_count * assigns.agenda_interval_minutes
+      })
+    end)
+  end
+
+  defp slot_projection(slot) do
+    Map.put(slot, :label, "#{slot.start_formatted} a #{slot.end_formatted}")
+  end
 
   @impl true
   def render(assigns) do
+    assigns =
+      assigns
+      |> assign(:professional, selected_professional(assigns))
+      |> assign(:consultations, consultation_projection(assigns))
+
     ~H"""
     <OrigenWeb.RoleNavigation.navbar
       role={:patient}
-      active="book"
+      active="turns"
       patient_profile={@current_patient_profile}
     />
-    <div class="min-h-screen bg-[#F6F6F4] py-8 px-4 sm:px-6 lg:px-8">
-      <div class="max-w-4xl mx-auto space-y-6">
-        <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <main class="min-h-screen bg-[#F6F6F4] px-4 py-8 sm:px-6">
+      <div class="mx-auto max-w-3xl space-y-6">
+        <header class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 class="text-2xl font-bold text-[#0A3847]">Calendario de Reservas</h1>
-
-            <p class="text-sm text-stone-600">
-              Seleccioná un profesional, tipo de consulta y horario disponible.
-            </p>
+            <p class="text-sm font-medium text-stone-500">Mis turnos</p>
+            <h1 class="text-2xl font-bold text-black">Crear turno</h1>
           </div>
+          <.link
+            id="cancel-patient-booking"
+            navigate={~p"/paciente/turnos"}
+            class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700"
+          >
+            Cancelar y volver a mis turnos
+          </.link>
+        </header>
 
-          <%= if @profile && @profile.persona do %>
-            <div class="text-right">
-              <span class="text-xs text-stone-500 block">Paciente</span>
-              <span class="text-sm font-medium text-stone-800">{@profile.persona.first_name} {@profile.persona.last_name}</span>
-            </div>
-          <% end %>
-        </div>
+        <ProfessionalBookingDemoSteps.progress
+          step={@step}
+          result={@booking_result}
+          demo={false}
+          first_step="Profesional"
+          result_label={
+            if @booking_result, do: status_heading(@booking_result.status), else: "Turno confirmado"
+          }
+        />
 
-        <div
+        <p
           :if={Phoenix.Flash.get(@flash, :error)}
-          class="p-4 rounded-xl bg-red-50 text-red-800 text-sm flex items-center gap-2 border border-red-200"
+          role="alert"
+          class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
         >
-          <.icon name="hero-exclamation-circle" class="w-5 h-5 text-red-600 shrink-0" />
-          <span>{Phoenix.Flash.get(@flash, :error)}</span>
-        </div>
-
-        <div
+          {Phoenix.Flash.get(@flash, :error)}
+        </p>
+        <p
           :if={@profile && not @ready?}
-          class="p-4 rounded-xl bg-amber-50 text-amber-800 text-sm border border-amber-200"
+          role="alert"
+          class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
         >
           Completá tu perfil para reservar de manera autónoma.
-        </div>
+        </p>
 
-        <div
-          :if={@professionals != []}
-          class="bg-white rounded-xl shadow-sm border border-stone-200 p-6 space-y-4"
+        <section
+          :if={@step == 1}
+          aria-labelledby="professional-step-title"
+          class="rounded-xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8"
         >
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label class="block text-xs font-semibold text-stone-700 uppercase tracking-wider mb-1.5">Profesional</label>
-              <form id="professional-form" phx-change="change_prof">
-                <select
-                  name="prof_id"
-                  class="w-full rounded-lg border-stone-300 bg-white text-stone-900 text-sm font-medium focus:ring-[#0A3847] focus:border-[#0A3847]"
-                >
-                  <%= for p <- @professionals do %>
-                    <option
-                      value={p.id}
-                      selected={same_id?(p.id, @prof_id)}
-                      class="bg-white text-stone-900"
-                    >
-                      {p.name} - {p.specialty}
-                    </option>
-                  <% end %>
-                </select>
-              </form>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-stone-700 uppercase tracking-wider mb-1.5">Tipo de Consulta</label>
-              <form id="type-form" phx-change="change_type">
-                <select
-                  name="type_id"
-                  class="w-full rounded-lg border-stone-300 bg-white text-stone-900 text-sm font-medium focus:ring-[#0A3847] focus:border-[#0A3847]"
-                >
-                  <%= for t <- @consultation_types do %>
-                    <option
-                      value={t.id}
-                      selected={same_id?(t.id, @selected_type_id)}
-                      class="bg-white text-stone-900"
-                    >
-                      {t.name} ({t.interval_count * @agenda_interval_minutes} min)
-                    </option>
-                  <% end %>
-                </select>
-              </form>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-stone-700 uppercase tracking-wider mb-1.5">Fecha</label>
-              <div class="flex items-center gap-2">
-                <button
-                  phx-click="nav_date"
-                  phx-value-step="-1"
-                  class="p-2 border border-stone-300 rounded-lg bg-white hover:bg-stone-50 text-stone-800"
-                  title="Día anterior"
-                >
-                  <.icon name="hero-chevron-left" class="w-4 h-4" />
-                </button>
-
-                <form id="date-form" phx-change="change_date" class="flex-1">
-                  <input
-                    type="date"
-                    name="date"
-                    value={Date.to_iso8601(@date)}
-                    class="w-full rounded-lg border-stone-300 bg-white text-stone-900 text-sm text-center font-medium focus:ring-[#0A3847] focus:border-[#0A3847]"
-                  />
-                </form>
-
-                <button
-                  phx-click="nav_date"
-                  phx-value-step="1"
-                  class="p-2 border border-stone-300 rounded-lg bg-white hover:bg-stone-50 text-stone-800"
-                  title="Día siguiente"
-                >
-                  <.icon name="hero-chevron-right" class="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+          <span class="inline-flex rounded-full bg-[#0A3847] px-3 py-1 text-xs font-semibold text-white">Profesional</span>
+          <h2 id="professional-step-title" class="mt-4 text-xl font-bold text-black">
+            Seleccioná al profesional
+          </h2>
+          <p class="mt-2 text-sm text-stone-600">
+            Elegí el profesional con quien querés pedir un turno.
+          </p>
+          <p class="mt-2 text-sm text-stone-500">
+            El turno se crea únicamente al confirmar al final del recorrido.
+          </p>
+          <p
+            :if={@professionals_error}
+            id="patient-professionals-error"
+            role="alert"
+            class="mt-4 text-sm text-red-800"
+          >
+            No se pudo cargar la lista de profesionales. Volvé a intentar más tarde.
+          </p>
+          <p
+            :if={is_nil(@professionals_error) and @professionals == []}
+            role="status"
+            class="mt-4 text-sm text-stone-600"
+          >
+            No hay profesionales disponibles para reservar en este momento.
+          </p>
+          <div :if={@professionals != []} class="mt-6">
+            <ProfessionalBookingDemoSteps.selection_list
+              :let={professional}
+              items={@professionals}
+              label="Profesionales disponibles"
+              id_prefix="professional"
+              select_event="select_professional"
+              selected_id={@prof_id}
+            >
+              <p class="font-semibold text-black">{professional.name}</p>
+              <p class="text-sm text-stone-600">{professional.specialty}</p>
+            </ProfessionalBookingDemoSteps.selection_list>
           </div>
+          <footer class="mt-6 flex justify-end border-t border-stone-200 pt-4">
+            <button
+              id="professional-next"
+              type="button"
+              phx-click="next_booking_step"
+              disabled={is_nil(@prof_id)}
+              class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500"
+            >Continuar</button>
+          </footer>
+        </section>
+
+        <div :if={@step == 2}>
+          <p
+            :if={@catalog_error}
+            id="patient-catalog-error"
+            role="alert"
+            class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          >
+            No se pudieron cargar los tipos de consulta. Volvé a intentar más tarde.
+          </p>
+          <p
+            :if={is_nil(@catalog_error) and @consultations == []}
+            id="patient-catalog-empty"
+            role="status"
+            class="mb-4 text-sm text-stone-600"
+          >
+            No hay tipos de consulta disponibles para este profesional.
+          </p>
+          <ProfessionalBookingDemoSteps.consultation
+            professional={@professional}
+            consultations={@consultations}
+            selected={Enum.find(@consultations, &same_id?(&1.id, @selected_type_id))}
+            demo={false}
+          />
         </div>
 
-        <%= cond do %>
-          <% @professionals_error != nil -> %>
-            <p
-              id="patient-professionals-error"
-              role="alert"
-              class="p-6 bg-white text-red-800 text-center rounded-xl border border-red-200"
-            >
-              No se pudo cargar la lista de profesionales. Volvé a intentar más tarde.
-            </p>
-          <% @professionals == [] -> %>
-            <p
-              role="status"
-              class="p-6 bg-white text-stone-600 text-center rounded-xl border border-stone-200"
-            >
-              No hay profesionales disponibles para reservar en este momento.
-            </p>
-          <% @catalog_error -> %>
-            <p
-              id="patient-catalog-error"
-              role="alert"
-              class="p-6 bg-white text-red-800 text-center rounded-xl border border-red-200"
-            >
-              No se pudieron cargar los tipos de consulta. Volvé a intentar más tarde.
-            </p>
-          <% @consultation_types == [] -> %>
-            <p
-              id="patient-catalog-empty"
-              role="status"
-              class="p-6 bg-white text-stone-600 text-center rounded-xl border border-stone-200"
-            >
-              No hay tipos de consulta disponibles para este profesional.
-            </p>
-          <% @booking_result != nil -> %>
-            <div class="bg-white rounded-xl shadow-sm border border-emerald-200 p-8 text-center space-y-4">
-              <div class="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-                <.icon name="hero-check" class="w-6 h-6 stroke-[2.5]" />
-              </div>
+        <p :if={@step in [2, 3] and @professional} class="text-sm text-stone-600">
+          Profesional: {@professional.name} · {@professional.specialty}
+        </p>
 
-              <h2 class="text-xl font-bold text-stone-900">
-                {if @booking_result.status == "confirmed",
-                  do: "Turno confirmado",
-                  else: "Solicitud enviada"}
-              </h2>
+        <div :if={@step == 3 and @selected_type}>
+          <p
+            :if={@error}
+            id="patient-schedule-error"
+            role="alert"
+            class="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          >
+            No pudimos cargar la disponibilidad en este momento.
+          </p>
+          <ProfessionalBookingDemoSteps.schedule
+            consultation={Enum.find(@consultations, &same_id?(&1.id, @selected_type_id))}
+            date={Date.to_iso8601(@date)}
+            slots={Enum.map((@schedule && @schedule.slots) || [], &slot_projection/1)}
+            selected={@selected_slot && slot_projection(@selected_slot)}
+            demo={false}
+          />
+        </div>
 
-              <p class="text-sm text-stone-600">
-                {if @booking_result.status == "confirmed",
-                  do: "Tu turno quedó confirmado.",
-                  else: "La solicitud queda pendiente de aprobación profesional."}
-              </p>
-
-              <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-sm text-emerald-900 max-w-md mx-auto space-y-1.5 text-left">
-                <p><strong>Turno ID:</strong> #{@booking_result.appointment_id}</p>
-                <p><strong>Profesional:</strong> {@booking_result.professional_name}</p>
-                <p><strong>Tipo de Consulta:</strong> {@booking_result.consultation_type_name}</p>
-                <p>
-                  <strong>Fecha y Horario:</strong> {Date.to_iso8601(@booking_result.date)} de {@booking_result.start_formatted} a {@booking_result.end_formatted} hs
-                </p>
-                <p><strong>Importe:</strong> ${@booking_result.exact_price_ars}</p>
-                <p>
-                  <strong>Estado:</strong>
-                  <span class="inline-block px-2 py-0.5 rounded text-xs font-semibold bg-emerald-200 text-emerald-800">
-                    {status_label(@booking_result.status)}
-                  </span>
-                </p>
-              </div>
-
-              <div class="pt-4">
-                <button
-                  phx-click="clear_slot"
-                  class="px-5 py-2.5 rounded-lg bg-[#0A3847] text-white text-sm font-semibold hover:bg-[#35545A] inline-flex"
-                >
-                  Reservar otro turno
-                </button>
-              </div>
-            </div>
-          <% @selected_slot -> %>
-            <div class="bg-white rounded-xl shadow-sm border border-[#0A3847]/30 p-6 space-y-5">
-              <div class="flex items-center justify-between border-b border-stone-100 pb-4">
-                <h3 class="text-lg font-bold text-[#0A3847]">Confirmar Reserva</h3>
-
-                <button
-                  phx-click="clear_slot"
-                  class="text-xs text-stone-500 hover:text-stone-800 underline"
-                >Cambiar horario</button>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-stone-50 rounded-lg p-4 text-sm">
-                <div>
-                  <span class="text-xs text-stone-500 block">Profesional y Consulta</span>
-                  <span class="font-semibold text-stone-800">{@schedule.professional_name} — {@selected_type.name}</span>
-                </div>
-
-                <div>
-                  <span class="text-xs text-stone-500 block">Fecha y Horario</span>
-                  <span class="font-semibold text-stone-800">{Date.to_iso8601(@date)} de {@selected_slot.start_formatted} a {@selected_slot.end_formatted} hs</span>
-                </div>
-              </div>
-
-              <div class="pt-2 flex flex-col sm:flex-row gap-3">
-                <button
-                  phx-click="confirm_booking"
-                  phx-disable-with="Reservando…"
-                  disabled={not @ready? or @booking_in_progress?}
-                  aria-busy={@booking_in_progress?}
-                  class={"w-full sm:flex-1 py-2.5 px-4 rounded-lg font-semibold text-sm " <> if @ready? and not @booking_in_progress?, do: "bg-[#0A3847] hover:bg-[#35545A] text-white", else: "bg-stone-300 text-stone-500 cursor-not-allowed"}
-                >
-                  {cond do
-                    @booking_in_progress? -> "Reservando…"
-                    @ready? -> "Confirmar Turno"
-                    true -> "Completá tu perfil para reservar"
-                  end}
-                </button>
-
-                <button
-                  phx-click="clear_slot"
-                  class="p-2.5 border border-stone-300 rounded-lg text-sm text-stone-700 hover:bg-stone-50"
-                >Cancelar</button>
-              </div>
-            </div>
-          <% true -> %>
-            <div class="bg-white rounded-xl shadow-sm border border-stone-200 p-6">
-              <h3 class="text-sm font-semibold text-stone-700 uppercase tracking-wider mb-4">
-                Horarios Disponibles para {Date.to_iso8601(@date)}
-              </h3>
-
-              <%= cond do %>
-                <% @error != nil -> %>
-                  <p class="p-4 bg-red-50 text-red-800 text-sm text-center rounded-lg border border-red-200">
-                    No pudimos cargar la disponibilidad en este momento.
-                  </p>
-                <% @schedule && @schedule.slots == [] -> %>
-                  <p class="p-6 bg-stone-50 text-stone-600 text-sm text-center rounded-lg border border-dashed border-stone-300">
-                    No hay turnos disponibles para este día.
-                  </p>
-                <% @schedule -> %>
-                  <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                    <%= for slot <- @schedule.slots do %>
-                      <button
-                        phx-click="select_slot"
-                        phx-value-slot_id={slot.id}
-                        class="p-3 border border-stone-200 rounded-lg hover:border-[#0A3847] hover:bg-[#DDE6DB]/20 text-center transition-all group focus:outline-none focus:ring-2 focus:ring-[#0A3847]"
-                      >
-                        <span class="block text-base font-bold text-[#0A3847] group-hover:scale-105 transition-transform">{slot.start_formatted}</span>
-                        <span class="block text-xs text-stone-500">hasta {slot.end_formatted}</span>
-                      </button>
-                    <% end %>
-                  </div>
-                <% true -> %>
-                  <div class="text-center py-6 text-stone-400 text-sm">
-                    Cargando disponibilidad...
-                  </div>
-              <% end %>
-            </div>
-        <% end %>
+        <div :if={@step == 4 and @selected_slot}>
+          <ProfessionalBookingDemoSteps.confirmation
+            professional={@professional}
+            consultation={Enum.find(@consultations, &same_id?(&1.id, @selected_type_id))}
+            date={Date.to_iso8601(@date)}
+            slot={slot_projection(@selected_slot)}
+            result={@booking_result}
+            disabled={not @ready? or @booking_in_progress?}
+            demo={false}
+          />
+          <button
+            :if={@booking_result}
+            id="book-another"
+            phx-click="clear_slot"
+            class="mt-4 text-sm font-semibold text-[#0A3847] underline"
+          >Reservar otro turno</button>
+        </div>
       </div>
-    </div>
+    </main>
     """
   end
+
+  defp status_heading("requested"), do: "Solicitud enviada"
+  defp status_heading(_status), do: "Turno confirmado"
 end

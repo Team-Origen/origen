@@ -22,7 +22,7 @@ defmodule OrigenWeb.PatientNavigationTest do
   end
 
   test "patient booking navigation opens the functional appointments screen", %{conn: conn} do
-    {:ok, view, html} = live(conn, ~p"/paciente/turnos/reservar")
+    {:ok, view, html} = live(conn, ~p"/paciente/turnos/crear")
 
     assert html =~ "Mis turnos"
     assert has_element?(view, "#role-navigation")
