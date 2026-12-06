@@ -84,18 +84,16 @@ defmodule OrigenWeb.OperationalHistoryLiveTest do
     secretary: secretary,
     administrator: administrator
   } do
-    assert get(conn, "/profesional/agenda/historial").status == 401
+    assert get(conn, "/profesional/agenda/historial").status == 302
     assert get(internal_conn(secretary), "/profesional/agenda/historial").status == 403
     assert get(internal_conn(administrator), "/profesional/agenda/historial").status == 403
 
-    assert {:error, {:redirect, %{to: "/"}}} =
+    assert {:error, {:redirect, %{to: "/login"}}} =
              live(conn, "/secretaria/agenda/historial")
 
-    assert {:error, {:redirect, %{to: "/"}}} =
-             live(internal_conn(professional), "/secretaria/agenda/historial")
+    assert get(internal_conn(professional), "/secretaria/agenda/historial").status == 403
 
-    assert {:error, {:redirect, %{to: "/"}}} =
-             live(internal_conn(administrator), "/secretaria/agenda/historial")
+    assert get(internal_conn(administrator), "/secretaria/agenda/historial").status == 403
   end
 
   test "agenda screens no longer render the moved history blocks", %{

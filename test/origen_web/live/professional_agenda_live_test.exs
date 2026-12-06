@@ -195,7 +195,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
     end
 
     test "patient view retains professional-only access", %{conn: conn, sec_token: token} do
-      assert get(conn, ~p"/profesional/agenda/crear").status == 401
+      assert get(conn, ~p"/profesional/agenda/crear").status == 302
       assert get(put_internal_session(conn, token), ~p"/profesional/agenda/crear").status == 403
     end
   end
@@ -418,10 +418,10 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
   end
 
   describe "autenticación y autorización (Issue #80)" do
-    test "usuario no autenticado es rechazado con 401", %{conn: conn} do
+    test "usuario no autenticado es redirigido al login", %{conn: conn} do
       conn = get(conn, ~p"/profesional/agenda")
-      assert conn.status == 401
-      assert conn.resp_body == "Unauthorized"
+      assert conn.status == 302
+      assert redirected_to(conn) == "/login"
     end
 
     test "usuario con rol secretaria es rechazado con 403", %{conn: conn, sec_token: sec_token} do
@@ -431,7 +431,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
         |> get(~p"/profesional/agenda")
 
       assert conn.status == 403
-      assert conn.resp_body == "Forbidden"
+      assert conn.resp_body =~ "permiso"
     end
 
     test "usuario con rol administrador es rechazado con 403", %{
@@ -444,7 +444,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
         |> get(~p"/profesional/agenda")
 
       assert conn.status == 403
-      assert conn.resp_body == "Forbidden"
+      assert conn.resp_body =~ "permiso"
     end
 
     test "profesional autenticado accede exitosamente a la agenda", %{
@@ -602,7 +602,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       conn = put_internal_session(conn, prof_token)
       {:ok, view, html} = live(conn, ~p"/profesional/agenda?date=2026-11-20")
 
-      assert has_element?(view, "#agenda-empty-state")
+      assert has_element?(view, "#agenda-empty-state[role='status']")
       assert html =~ "No hay turnos programados"
       assert html =~ "No se encontraron turnos para esta fecha"
       refute has_element?(view, "#agenda-appointments-list")
@@ -731,8 +731,8 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       conn = put_internal_session(ctx.conn, ctx.prof_token)
       {:ok, view, _html} = live(conn, ~p"/profesional/solicitudes")
 
-      # El turno solicitado muestra badge Solicitado y botones de acción
-      assert has_element?(view, ".border-indigo-200", "Solicitado")
+      # El turno solicitado muestra badge Pendiente de aprobación y botones de acción
+      assert has_element?(view, ".border-amber-200", "Pendiente de aprobación")
       assert has_element?(view, "button[phx-click='accept_request']", "Aceptar")
       assert has_element?(view, "button[phx-click='reject_request']", "Rechazar")
 
@@ -762,7 +762,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       |> element("button[phx-click='accept_request']", "Aceptar")
       |> render_click()
 
-      assert has_element?(view, "#requests-empty-state")
+      assert has_element?(view, "#requests-empty-state[role='status']")
 
       {:ok, agenda, _} =
         live(conn, ~p"/profesional/agenda?date=#{Date.to_iso8601(appointment_date)}")
@@ -793,7 +793,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       |> element("button[phx-click='reject_request']", "Rechazar")
       |> render_click()
 
-      assert has_element?(view, "#requests-empty-state")
+      assert has_element?(view, "#requests-empty-state[role='status']")
 
       {:ok, agenda, _} =
         live(conn, ~p"/profesional/agenda?date=#{Date.to_iso8601(appointment_date)}")
@@ -883,7 +883,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
 
       {:ok, view, _} = live(conn, ~p"/profesional/solicitudes")
       # Existing pending requests are not resolved by a configuration change.
-      assert has_element?(view, ".border-indigo-200", "Solicitado")
+      assert has_element?(view, ".border-amber-200", "Pendiente de aprobación")
       assert has_element?(view, "button[phx-click='accept_request']", "Aceptar")
     end
 
@@ -905,18 +905,23 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
   end
 
   test "agenda retains pending states and operations but no moved controls", ctx do
-    today = Date.utc_today()
+    tomorrow = Date.add(Date.utc_today(), 1)
 
     insert_appointment!(
       ctx.professional_id,
       ctx.patient_1.profile_id,
-      DateTime.new!(today, ~T[09:00:00], "Etc/UTC"),
-      DateTime.new!(today, ~T[09:30:00], "Etc/UTC"),
+      DateTime.new!(tomorrow, ~T[09:00:00], "Etc/UTC"),
+      DateTime.new!(tomorrow, ~T[09:30:00], "Etc/UTC"),
       "requested"
     )
 
-    {:ok, view, _} = live(put_internal_session(ctx.conn, ctx.prof_token), ~p"/profesional/agenda")
-    assert has_element?(view, ".border-indigo-200", "Solicitado")
+    {:ok, view, _} =
+      live(
+        put_internal_session(ctx.conn, ctx.prof_token),
+        ~p"/profesional/agenda?date=#{Date.to_iso8601(tomorrow)}"
+      )
+
+    assert has_element?(view, ".border-amber-200", "Pendiente de aprobación")
     assert has_element?(view, "[phx-click=open_cancellation]")
     assert has_element?(view, "#create-professional-appointment")
     refute has_element?(view, "#approval-config-panel")
@@ -982,7 +987,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
         "/profesional/solicitudes?date=invalida"
       )
 
-    assert has_element?(view, "#requests-empty-state")
+    assert has_element?(view, "#requests-empty-state[role='status']")
     refute has_element?(view, "#requests-error-state")
     refute render(view) =~ "para esta fecha"
   end
@@ -994,7 +999,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       assert conn.status == 403
     end
 
-    assert get(build_conn(), "/profesional/solicitudes").status == 401
+    assert get(build_conn(), "/profesional/solicitudes").status == 302
   end
 
   test "stale requests cannot be resolved twice and refresh the pending list", ctx do
@@ -1015,7 +1020,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
     first |> element("[phx-click=accept_request]") |> render_click()
     html = stale |> element("[phx-click=reject_request]") |> render_click()
     assert html =~ "La solicitud ya fue procesada o cambió de estado."
-    assert has_element?(stale, "#requests-empty-state")
+    assert has_element?(stale, "#requests-empty-state[role='status']")
     {:ok, agenda, _} = live(conn, "/profesional/agenda?date=#{date}")
     assert has_element?(agenda, ".border-emerald-200", "Confirmado")
     refute render(agenda) =~ "Cancelado"
@@ -1044,7 +1049,7 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
     {:ok, view, html} =
       live(put_internal_session(build_conn(), token), "/profesional/solicitudes?date=#{date}")
 
-    assert has_element?(view, "#requests-empty-state")
+    assert has_element?(view, "#requests-empty-state[role='status']")
     refute html =~ "Mario"
     refute html =~ "35111222"
 
@@ -1052,12 +1057,12 @@ defmodule OrigenWeb.ProfessionalAgendaLiveTest do
       assert render_click(view, event, %{"id" => id}) =~
                "No tenés permiso para resolver esta solicitud."
 
-      assert has_element?(view, "#requests-empty-state")
+      assert has_element?(view, "#requests-empty-state[role='status']")
     end
 
     {:ok, unchanged, _} = live(own_conn, "/profesional/solicitudes?date=#{date}")
     assert has_element?(unchanged, "#accept-request-#{id}")
-    assert has_element?(unchanged, ".border-indigo-200", "Solicitado")
+    assert has_element?(unchanged, ".border-amber-200", "Pendiente de aprobación")
   end
 
   # Helpers para fixtures

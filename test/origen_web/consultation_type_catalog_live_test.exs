@@ -123,7 +123,7 @@ defmodule OrigenWeb.ConsultationTypeCatalogLiveTest do
   test "rejects unauthenticated access on the server" do
     conn = get(build_conn(), @professional_configuration_path)
 
-    assert response(conn, 401) == "Unauthorized"
+    assert response(conn, 302) == ""
   end
 
   test "rejects administrator and secretary access on the server" do
@@ -133,7 +133,7 @@ defmodule OrigenWeb.ConsultationTypeCatalogLiveTest do
         |> log_in_internal_account(insert_active_internal_account!(role))
         |> get(@professional_configuration_path)
 
-      assert response(conn, 403) == "Forbidden"
+      assert response(conn, 403) =~ "permiso"
     end
   end
 
