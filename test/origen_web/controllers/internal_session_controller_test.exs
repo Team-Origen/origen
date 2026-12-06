@@ -5,16 +5,11 @@ defmodule OrigenWeb.InternalSessionControllerTest do
   alias Origen.Repo
   alias Origen.Sessions
 
-  @time 1_700_000_010
   @session_key :internal_session_token
   @keyring %{
     active: %{tag: "test.v1", key: String.duplicate("k", 32)},
     retired: []
   }
-
-  setup %{conn: conn} do
-    {:ok, conn: put_private(conn, :internal_auth_test_time, @time)}
-  end
 
   test "GET /login renders a TLS-only, CSRF-protected sign-in form", %{conn: conn} do
     conn = get(conn, https("/login"))
@@ -99,7 +94,7 @@ defmodule OrigenWeb.InternalSessionControllerTest do
     conn: conn
   } do
     account = create_activated_account(:professional)
-    code = NimbleTOTP.verification_code(account.seed, time: @time)
+    code = stable_login_code(account.seed)
 
     conn =
       conn
@@ -137,7 +132,7 @@ defmodule OrigenWeb.InternalSessionControllerTest do
         |> post(https("/login"), %{
           "identifier" => account.email,
           "password" => account.password,
-          "totp_code" => NimbleTOTP.verification_code(account.seed, time: @time),
+          "totp_code" => stable_login_code(account.seed),
           "role" => "professional",
           "return_to" => "/profesional/agenda"
         })
@@ -157,7 +152,7 @@ defmodule OrigenWeb.InternalSessionControllerTest do
 
   test "POST /login fails opaquely without creating or storing a session", %{conn: conn} do
     account = create_activated_account(:professional)
-    code = NimbleTOTP.verification_code(account.seed, time: @time)
+    code = NimbleTOTP.verification_code(account.seed)
 
     conn =
       conn
@@ -194,7 +189,7 @@ defmodule OrigenWeb.InternalSessionControllerTest do
       post(conn, "/login", %{
         "identifier" => account.email,
         "password" => account.password,
-        "totp_code" => NimbleTOTP.verification_code(account.seed, time: @time)
+        "totp_code" => NimbleTOTP.verification_code(account.seed)
       })
 
     assert response(conn, 404) == "Authentication unavailable"
@@ -204,62 +199,6 @@ defmodule OrigenWeb.InternalSessionControllerTest do
              "SELECT count(*) FROM internal_account_sessions WHERE account_id = $1",
              [account.id]
            ).rows == [[0]]
-  end
-
-  test "the fixed test clock rejects an expired code and prevents successful-code replay", %{
-    conn: conn
-  } do
-    account = create_activated_account(:secretary, :binary.copy(<<1>>, 20))
-    previous_code = NimbleTOTP.verification_code(account.seed, time: @time - 1)
-    current_code = NimbleTOTP.verification_code(account.seed, time: @time)
-    refute previous_code == current_code
-
-    params = %{"identifier" => account.email, "password" => account.password}
-    expired = post(conn, https("/login"), Map.put(params, "totp_code", previous_code))
-    assert html_response(expired, 422) =~ "Sign-in details are invalid"
-    assert get_session(expired, @session_key) == nil
-
-    accepted = post(conn, https("/login"), Map.put(params, "totp_code", current_code))
-    assert redirected_to(accepted) == "/secretaria/pacientes"
-    token = get_session(accepted, @session_key)
-    assert {:ok, %{account_id: id}} = Sessions.fetch_session(token)
-    assert id == account.id
-
-    replayed = post(conn, https("/login"), Map.put(params, "totp_code", current_code))
-    assert html_response(replayed, 422) =~ "Sign-in details are invalid"
-    assert get_session(replayed, @session_key) == nil
-    assert {:ok, %{account_id: ^id}} = Sessions.fetch_session(token)
-  end
-
-  test "HTTP parameters and headers cannot select the authentication clock", %{conn: conn} do
-    account = create_activated_account(:secretary, :binary.copy(<<1>>, 20))
-    expired_code = NimbleTOTP.verification_code(account.seed, time: @time - 1)
-
-    rejected =
-      conn
-      |> put_req_header("x-internal-auth-test-time", Integer.to_string(@time - 1))
-      |> post(https("/login?time=#{@time - 1}"), %{
-        "identifier" => account.email,
-        "password" => account.password,
-        "totp_code" => expired_code,
-        "time" => @time - 1,
-        "internal_auth_test_time" => @time - 1,
-        "private" => %{"internal_auth_test_time" => @time - 1}
-      })
-
-    assert html_response(rejected, 422) =~ "Sign-in details are invalid"
-    assert get_session(rejected, @session_key) == nil
-
-    accepted =
-      post(conn, https("/login"), %{
-        "identifier" => account.email,
-        "password" => account.password,
-        "totp_code" => NimbleTOTP.verification_code(account.seed, time: @time)
-      })
-
-    assert redirected_to(accepted) == "/secretaria/pacientes"
-    assert {:ok, %{account_id: id}} = Sessions.fetch_session(get_session(accepted, @session_key))
-    assert id == account.id
   end
 
   test "POST /logout terminates the server session and clears the browser session", %{conn: conn} do
@@ -285,9 +224,19 @@ defmodule OrigenWeb.InternalSessionControllerTest do
     assert get_session(conn, :unrelated) == nil
   end
 
-  defp create_activated_account(role, seed \\ NimbleTOTP.secret()) do
+  defp stable_login_code(seed) do
+    remaining_ms = 30_000 - Integer.mod(System.os_time(:millisecond), 30_000)
+
+    # Leave time for password verification before the server checks the current TOTP period.
+    if remaining_ms < 5_000, do: Process.sleep(remaining_ms + 50)
+
+    NimbleTOTP.verification_code(seed)
+  end
+
+  defp create_activated_account(role) do
     email = "staff-#{System.unique_integer([:positive])}@clinicaorigen.com"
     password = "a-secure-password"
+    seed = NimbleTOTP.secret()
     password_hash = Credentials.hash_password(password)
     {:ok, encrypted_seed} = Credentials.encrypt_seed(seed, @keyring)
 

@@ -109,11 +109,11 @@ defmodule OrigenWeb.ProfessionalProfileLiveTest do
     principal: principal
   } do
     assert {:ok, before} = ProfessionalProfiles.save_own_profile(principal, @complete)
-    assert build_conn() |> get(@path) |> response(401) == "Unauthorized"
+    assert build_conn() |> get(@path) |> response(302) == ""
 
     for role <- [:administrator, :secretary] do
       conn = build_conn() |> log_in_internal_account(account!(role)) |> get(@path)
-      assert response(conn, 403) == "Forbidden"
+      assert response(conn, 403) =~ "permiso"
     end
 
     assert {:ok, ^before} = ProfessionalProfiles.get_own_profile(principal)

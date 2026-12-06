@@ -184,10 +184,9 @@ defmodule Origen.Booking.AgendaPrivacyRegressionTest do
          %{
            conn: conn
          } = ctx do
-      # Anónimo -> 401
+      # Anónimo -> login
       anon_conn = get(conn, ~p"/profesional/agenda")
-      assert anon_conn.status == 401
-      assert anon_conn.resp_body == "Unauthorized"
+      assert redirected_to(anon_conn) == "/login"
 
       # Secretaría -> 403
       sec_conn =
@@ -196,7 +195,7 @@ defmodule Origen.Booking.AgendaPrivacyRegressionTest do
         |> get(~p"/profesional/agenda")
 
       assert sec_conn.status == 403
-      assert sec_conn.resp_body == "Forbidden"
+      assert sec_conn.resp_body == "No tenés permiso para acceder a esta página."
 
       # Administrador -> 403
       admin_conn =
@@ -205,7 +204,7 @@ defmodule Origen.Booking.AgendaPrivacyRegressionTest do
         |> get(~p"/profesional/agenda")
 
       assert admin_conn.status == 403
-      assert admin_conn.resp_body == "Forbidden"
+      assert admin_conn.resp_body == "No tenés permiso para acceder a esta página."
     end
   end
 

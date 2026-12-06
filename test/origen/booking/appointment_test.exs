@@ -6,8 +6,6 @@ defmodule Origen.Booking.AppointmentTest do
   alias Origen.Repo
   alias Origen.TestSupport.AppointmentLifecycleFixtures, as: Fixtures
 
-  @now ~U[2026-12-01 10:00:00Z]
-
   setup do
     %{fixture: Fixtures.create!()}
   end
@@ -107,7 +105,7 @@ defmodule Origen.Booking.AppointmentTest do
     assert {:ok, _} =
              Booking.cancel_appointment(principal, original.id,
                reason: "Cambio solicitado",
-               now: @now
+               now: DateTime.add(original.start_time, -1, :second)
              )
 
     Repo.query!(
@@ -126,7 +124,7 @@ defmodule Origen.Booking.AppointmentTest do
                  consultation_type_id: type_id,
                  start_time: replacement_start
                },
-               now: @now
+               now: ~U[2026-12-01 10:00:00Z]
              )
 
     {original, response}

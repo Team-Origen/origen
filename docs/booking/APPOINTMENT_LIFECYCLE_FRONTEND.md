@@ -25,6 +25,11 @@ alcance, estado y límite temporal en cada operación.
 - Un Paciente puede cancelar sus solicitudes y turnos confirmados sólo si el
   inicio todavía no llegó. La interfaz oculta la acción fuera de esa frontera,
   pero la garantía efectiva es `Origen.Booking.cancel_appointment/3`.
+- Si el servidor rechaza una cancelación, se conserva el mensaje de error y
+  se vuelve a cargar el historial autorizado mediante el cargador existente de
+  `Booking`. Así, un turno que cambió mientras la pantalla estaba abierta deja
+  de ofrecer acciones incompatibles con el estado actualizado. Si falla la
+  carga, se muestra el error de historial sin conservar tarjetas desactualizadas.
 - Las cancelaciones realizadas por Profesional o Secretaría muestran origen y
   motivo cuando el historial los contiene. El nombre del Profesional se toma
   del listado seguro existente; si no está disponible, se muestra una etiqueta
@@ -152,11 +157,15 @@ bloques. Esta conversión es de presentación: no altera el instante persistido
 ni la reserva original.
 
 - Las solicitudes `requested` y los turnos `confirmed` de la agenda muestran
-  cancelación con motivo obligatorio. El motivo se valida en el formulario y
+  cancelación con motivo obligatorio sólo antes del inicio persistido del turno.
+  El motivo se valida en el formulario y
   nuevamente en `Origen.Booking.cancel_appointment/3`; una denegación conserva
   estado, ocupación e historial.
-- Sólo los turnos `confirmed` muestran controles para marcar `attended` o
-  `no_show`. La operación real es `Origen.Booking.record_attendance/4`, por lo
+- Sólo los turnos `confirmed` muestran los controles compartidos de
+  `AgendaAttendance`: están presentes pero deshabilitados antes de sus límites.
+  Permiten marcar `attended` desde el inicio del turno (inclusive) o `no_show`
+  desde su fin (inclusive).
+  La operación real es `Origen.Booking.record_attendance/4`, por lo
   que un intento forjado sobre una solicitud, un vencido o una agenda ajena no
   cambia datos ni revela historia.
 - El historial propio permanece visible después de cancelar o registrar un
@@ -203,12 +212,15 @@ identifica la agenda en la presentación.
 
 - Presenta `requested`, `confirmed`, `expired`, `cancelled`, `attended` y
   `no_show`, junto con fecha, tipo, origen y motivo cuando corresponden.
-- Permite cancelar solicitudes y confirmados con motivo obligatorio mediante
-  `Booking.cancel_appointment/3`, y registrar asistencia o ausencia únicamente
-  sobre confirmados mediante `Booking.record_attendance/3`.
+- Permite cancelar solicitudes y confirmados sólo antes del inicio persistido,
+  con motivo obligatorio mediante `Booking.cancel_appointment/3`. Sobre
+  confirmados permite registrar asistencia desde el inicio (inclusive) y
+  ausencia desde el fin (inclusive), mediante `Booking.record_attendance/3`.
 - No ofrece aceptar/rechazar solicitudes, reprogramación, notificaciones,
   multas ni otras operaciones fuera del contrato. Los identificadores inválidos,
-  sesiones vencidas y denegaciones del servidor se manejan sin mutar la vista.
+  sesiones vencidas y denegaciones del servidor no autorizan cambios en los
+  turnos. Ante un rechazo operativo se recarga el historial autorizado y se
+  conserva el mensaje de error; la vista puede reflejar cambios ya persistidos.
 
 La navegación de Secretaría usa la navbar compartida de `RoleNavigation`: conserva
 el enlace funcional a `/secretaria/pacientes`, marca como activa la agenda actual y
@@ -238,6 +250,120 @@ La prueba de controlador verifica que el inicio autenticado de Paciente enlace
 a `/paciente/turnos`, no a un aviso de sección pendiente. Es evidencia de
 LiveView y dominio real, no una prueba de navegador, despliegue o integración
 final de #285; la verificación independiente queda a cargo de T4.
+
+## Pantallas abiertas y límites horarios — #534
+
+Tras integrar `develop`, las agendas de Profesional y Secretaría usan
+`AgendaAttendance`: en turnos `confirmed`, los controles de asistencia y ausencia
+están presentes pero deshabilitados antes del inicio y del fin, respectivamente.
+Las agendas abiertas se actualizan automáticamente al alcanzar esas fronteras
+para habilitar la acción correspondiente. Este temporizador tiene alcance de
+asistencia/ausencia; no implica un temporizador de cancelación.
+
+La cancelación se vuelve a comprobar al interactuar o recargar. Al abrir una
+cancelación o enviar una operación se vuelve a comprobar la situación; el
+servidor decide siempre con el estado y los horarios persistidos. Un botón
+visible en una pantalla desactualizada no garantiza que la operación siga permitida.
+
+Los rechazos de cancelación o asistencia recargan los datos autorizados y
+mantienen el mensaje explicativo. Si el turno cambió de estado o cruzó el límite
+horario, los controles se ajustan a la nueva carga. Esto no amplía permisos ni
+convierte un turno vencido en ausencia. El historial de Paciente también se
+recarga tras el rechazo de una cancelación, sin ocultar el motivo del rechazo.
+
+## Evidencia actual de #534
+
+**La prueba histórica de navegador U4 y la resolución local verificada de U5
+están registradas; la entrega sigue pendiente.** Esta sección separa lo reportado
+por el dueño antes de integrar `develop`, la lectura de DB del padre y los
+resultados automatizados anteriores y posteriores a la integración. No hubo
+una nueva verificación de navegador del build integrado. Aplica el
+[contrato #532](../sprints/contracts/532-politicas-ciclo-turno.md), sin ampliar
+permisos. El recorrido de Administrador no acredita permisos operativos sobre
+el ciclo del turno.
+
+### Recorridos reportados por el dueño
+
+El dueño informó recorridos reales con cuentas ficticias de Administrador,
+Profesional, Secretaría y Paciente en el entorno de navegador aislado,
+exclusivamente por HTTPS. El bloqueo previo por falta de cuentas ya no está
+vigente. No se recopilaron capturas de pantalla.
+
+| Turno | Resultado reportado |
+| --- | --- |
+| 08:00 | Cancelado por Profesional |
+| 08:30 | `attended`, visible en Profesional, Secretaría y Paciente tras recarga |
+| 09:00 | `no_show`, visible en Profesional, Secretaría y Paciente tras recarga |
+| 09:30 | Cancelado por Secretaría |
+| 10:00 | Cancelado por Paciente |
+| 10:30 | Sigue `confirmed` |
+
+Paciente ve origen y motivo de las cancelaciones del personal; no se inventa
+un motivo para la cancelación propia. Antes de integrar `develop`, se reportó
+ausencia de controles de asistencia/ausencia antes del inicio: es evidencia
+histórica, no del build integrado, donde los controles de confirmados están
+presentes pero deshabilitados antes de sus límites. Estos recorridos fueron
+realizados y reportados por el dueño, no observados directamente por este
+redactor ni por el verificador de DB.
+
+### Corroboración y evidencia previa
+
+- **DB, sólo lectura por el padre:** corroboró los estados indicados y tres
+  eventos de cancelación, uno de asistencia y uno de ausencia, todos exitosos.
+  La persistencia y auditoría corroboran los resultados, no la presentación visual.
+- **Automatización histórica de #534, previa a integrar `develop`:** antes de los commits se verificó la
+  configuración efectiva de Repo y se ejecutó una sola vez `mix test --seed 534`
+  sobre la base aislada `origen_533_test`: **1.407 aprobadas, 35 omitidas,
+  8 excluidas, 0 fallidas, exit 0** (110,7 s). `mix format --check-formatted`
+  en los 11 archivos Elixir modificados y `git diff --check` pasaron. Las
+  omisiones/exclusiones no se presentan como ejecutadas; las pruebas no
+  sustituyen los recorridos reales de navegador.
+- **Automatización tras integrar `develop`, verificada independientemente:**
+  la primera pasada focal obtuvo **93/96**, con tres aserciones obsoletas sobre
+  texto y ausencia de controles confirmados. Se corrigieron preservando las
+  comprobaciones de rechazo sin mutación ni nuevos eventos de auditoría y de
+  visibilidad según estado. La reverificación focal aprobó **96/96**.
+  La suite completa `mix test --seed 534` obtuvo **1.433 aprobadas, 35 omitidas,
+  8 excluidas, 0 fallidas**. Se verificó la DB efectiva
+  `127.0.0.1:5433/origen_533_test`. El control de formato de los nueve archivos
+  modificados de conflictos/pruebas y `git diff --cached --check` finalizaron
+  con **exit 0**. Las omisiones y exclusiones no cuentan como ejecutadas.
+  Estos resultados son locales: no acreditan CI ni un nuevo recorrido de
+  navegador. La identidad del commit de merge queda pendiente de registro
+  por el padre; el merge sigue sin commit.
+- **Correspondencia histórica del candidato previo a la integración:** el padre comprobó igualdad byte a byte
+  de los 12 archivos seguidos del parche con el worktree de navegador, ambos
+  sobre `ac09671`, antes de esta actualización documental. La auditoría estática
+  de ese parche (+777/−54, **831 líneas cambiadas**) no encontró defectos
+  accionables de comportamiento o privacidad causados por el candidato; no
+  sustituye pruebas exhaustivas ni constituye aprobación final.
+
+### Límites y atención de revisión
+
+Los recorridos UI con reloj en movimiento **no prueban la igualdad exacta** en
+inicio/fin ni el comportamiento en medianoche de Buenos Aires. La evidencia
+determinista del backend #533 es separada y no se atribuye al navegador. El build
+integrado incorpora actualización automática en las fronteras de asistencia y
+ausencia de las agendas abiertas; no fue recorrido nuevamente en navegador.
+No se promete actualización por temporizador de cancelación: ésta conserva la
+comprobación al interactuar/recargar y la decisión autoritativa del backend.
+
+Revisar explícitamente la excepción funcional en
+`test/origen/bootstrap_admin_test.exs`: el uso de `Repo.config()` es ajeno al
+comportamiento del ciclo del turno, pero necesario para tomar la configuración
+efectiva de la DB aislada en runtime. No se oculta dentro de una descripción de
+cambios exclusivamente visuales.
+
+El usuario acepta una sola PR con excepción de tamaño si la calidad es buena.
+La PR #598 está abierta; su actualización y sus checks siguen pendientes.
+No se declara aprobación final, PR fusionada, CI verde ni cierre de issue.
+Los documentos no seguidos de #532/#533 y `test/ci/__pycache__/` deben quedar
+fuera del staging de #534. El seguimiento de entrega está en
+[la tarea #534](../../odd/tasks/534-appointment-lifecycle-ui.md).
+
+Los apartados siguientes conservan la evidencia histórica de #378 y sus
+limitaciones en cada etapa; no son resultados nuevos de #534 ni se reescriben
+por los recorridos actuales.
 
 ## Evidencia de integración T4 y limitaciones conocidas
 

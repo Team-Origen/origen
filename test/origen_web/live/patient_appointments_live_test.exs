@@ -73,6 +73,34 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     assert has_element?(reloaded, "#patient-payment-state-#{id}", "Pendiente")
   end
 
+  test "applies the approved white surface and semantic brand text classes", %{conn: conn} do
+    {:ok, view, html} = live(conn, ~p"/paciente/turnos")
+
+    assert has_element?(view, "div.min-h-screen.bg-white")
+    assert has_element?(view, "p.text-secondary-700", "Paciente")
+    assert has_element?(view, "h1.text-primary-700", "Mis turnos")
+    refute html =~ "#F6F6F4"
+    refute html =~ "#0A3847"
+    refute html =~ "#35545A"
+  end
+
+  test "renders a singular appointment count and preserves the plural form", %{
+    fixture: fixture,
+    conn: conn
+  } do
+    Fixtures.appointment!(fixture, start_time: DateTime.add(DateTime.utc_now(), 3600, :second))
+
+    {:ok, view, _html} = live(conn, ~p"/paciente/turnos")
+
+    assert has_element?(view, "#appointments-heading ~ span.text-stone-500", "1 registro")
+    refute has_element?(view, "#appointments-heading ~ span.text-stone-500", "1 registros")
+
+    Fixtures.appointment!(fixture, start_time: DateTime.add(DateTime.utc_now(), 7200, :second))
+
+    {:ok, plural_view, _html} = live(conn, ~p"/paciente/turnos")
+    assert has_element?(plural_view, "#appointments-heading ~ span.text-stone-500", "2 registros")
+  end
+
   test "loads the patient's persisted history on re-entry and hides foreign appointments", %{
     fixture: fixture,
     conn: conn,
@@ -162,6 +190,7 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     html =
       render_click(view, "cancel_appointment", %{"appointment_id" => to_string(appointment.id)})
 
+    assert has_element?(view, "#patient-appointments-feedback[role='status']", "Turno cancelado.")
     assert html =~ "Turno cancelado"
     assert html =~ "Cancelado"
 
@@ -229,6 +258,13 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     {:ok, before} = Booking.list_appointment_history(principal)
 
     html = render_click(view, "cancel_appointment", %{"appointment_id" => to_string(foreign.id)})
+
+    assert has_element?(
+             view,
+             "#patient-appointments-feedback[role='alert']",
+             "No se pudo cancelar"
+           )
+
     assert html =~ "No se pudo cancelar"
     assert {:ok, after_foreign_attempt} = Booking.list_appointment_history(principal)
     assert after_foreign_attempt == before
@@ -240,6 +276,50 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
 
     assert {:ok, after_unknown_event} = Booking.list_appointment_history(principal)
     assert after_unknown_event == before
+  end
+
+  test "stale cancellation reloads only authorized history and keeps rejection feedback", %{
+    fixture: fixture,
+    conn: conn,
+    principal: principal
+  } do
+    appointment =
+      Fixtures.appointment!(fixture,
+        start_time: DateTime.add(DateTime.utc_now(), 3600, :second),
+        status: "confirmed"
+      )
+
+    foreign =
+      Fixtures.appointment!(fixture,
+        start_time: DateTime.add(DateTime.utc_now(), 7200, :second),
+        patient_profile_id: fixture.other_patient_id
+      )
+
+    {:ok, view, _} = live(conn, ~p"/paciente/turnos")
+
+    assert {:ok, _} =
+             Booking.cancel_appointment(Fixtures.secretary_principal(fixture), appointment.id,
+               reason: "Cierre del centro"
+             )
+
+    assert {:ok, before} = Booking.list_appointment_history(principal)
+
+    view
+    |> element("#patient-appointment-#{appointment.id} button[phx-click='cancel_appointment']")
+    |> render_click()
+
+    assert has_element?(view, "[role='alert']", "Este turno ya no se puede cancelar.")
+    assert has_element?(view, "#patient-appointment-#{appointment.id}", "Cancelado")
+    assert has_element?(view, "#patient-appointment-#{appointment.id}", "Cierre del centro")
+    assert has_element?(view, "#patient-appointment-#{appointment.id}", "Secretaría")
+
+    refute has_element?(
+             view,
+             "#patient-appointment-#{appointment.id} button[phx-click='cancel_appointment']"
+           )
+
+    refute has_element?(view, "#patient-appointment-#{foreign.id}")
+    assert {:ok, ^before} = Booking.list_appointment_history(principal)
   end
 
   test "does not offer or bypass patient cancellation after start", %{
@@ -260,6 +340,12 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
 
     html =
       render_click(view, "cancel_appointment", %{"appointment_id" => to_string(appointment.id)})
+
+    assert has_element?(
+             view,
+             "#patient-appointments-feedback[role='alert']",
+             "No se puede cancelar"
+           )
 
     assert html =~ "No se puede cancelar"
     assert {:ok, after_attempt} = Booking.list_appointment_history(principal)

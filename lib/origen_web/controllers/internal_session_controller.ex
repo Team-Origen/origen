@@ -23,7 +23,7 @@ defmodule OrigenWeb.InternalSessionController do
              # A missing code is treated as an empty one so the failure is audited
              # against the account instead of falling into the opaque catch-all.
              Map.get(params, "totp_code", ""),
-             authentication_options(conn)
+             []
            ) do
       conn
       |> configure_session(renew: true)
@@ -51,19 +51,6 @@ defmodule OrigenWeb.InternalSessionController do
     else
       _denied -> unavailable(conn)
     end
-  end
-
-  # Only test builds accept a trusted connection-private clock. HTTP parameters
-  # and headers never supply options, and other builds always use the real clock.
-  if Application.compile_env(:origen, :env) == :test do
-    defp authentication_options(conn) do
-      case conn.private[:internal_auth_test_time] do
-        time when is_integer(time) -> [time: time]
-        _ -> []
-      end
-    end
-  else
-    defp authentication_options(_conn), do: []
   end
 
   defp landing_path(:professional), do: ~p"/profesional/agenda"

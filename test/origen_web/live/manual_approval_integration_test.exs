@@ -360,7 +360,7 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
             appt_man_req_patient.id,
             appt_man_req_sec.id
           ] do
-        assert has_element?(agenda_day_view, "#appointment-#{req_id}", "Solicitado")
+        assert has_element?(agenda_day_view, "#appointment-#{req_id}", "Pendiente de aprobación")
         refute has_element?(agenda_day_view, "#accept-request-#{req_id}")
         refute has_element?(agenda_day_view, "#reject-request-#{req_id}")
         assert has_element?(requests_view, "#accept-request-#{req_id}", "Aceptar")
@@ -758,8 +758,8 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
           ~p"/profesional/solicitudes?date=#{Date.to_iso8601(date)}"
         )
 
-      assert has_element?(prof_view, "#appointment-#{pending_pat.id}", "Solicitado")
-      assert has_element?(prof_view, "#appointment-#{pending_sec.id}", "Solicitado")
+      assert has_element?(prof_view, "#appointment-#{pending_pat.id}", "Pendiente de aprobación")
+      assert has_element?(prof_view, "#appointment-#{pending_sec.id}", "Pendiente de aprobación")
       assert has_element?(prof_view, "#accept-request-#{pending_pat.id}")
       assert has_element?(prof_view, "#accept-request-#{pending_sec.id}")
 
