@@ -3,6 +3,7 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
   use OrigenWeb, :live_component
 
   alias Origen.Booking
+  alias OrigenWeb.Components.AppointmentState
 
   @impl true
   def update(assigns, socket) do
@@ -129,18 +130,6 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
     """
   end
 
-  defp status_label(status) do
-    case to_string(status) do
-      "requested" -> "Pendiente de aprobación"
-      "confirmed" -> "Confirmado"
-      "attended" -> "Asistió"
-      "cancelled" -> "Cancelado"
-      "no_show" -> "No asistió"
-      "expired" -> "Vencido"
-      _ -> "Estado no disponible"
-    end
-  end
-
   defp patient_name(%{patient_name: name}), do: name
   defp patient_name(%{patient: %{name: name}}), do: name
   defp patient_name(%{patient_profile_id: id}), do: "Paciente ##{id}"
@@ -184,10 +173,7 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
         </p>
         <section class="mt-5 border-t border-stone-200 pt-4">
           <h3 class="font-semibold">Estado del turno</h3>
-          <span
-            id="detail-status"
-            class="mt-1 inline-flex rounded-full border border-stone-300 px-2.5 py-0.5 text-xs font-semibold"
-          >{status_label(@appointment.status)}</span>
+          <AppointmentState.badge id="detail-status" status={@appointment.status} />
         </section>
         <section class="mt-5 space-y-3 border-t border-stone-200 pt-4" aria-label="Pago del turno">
           <h3 class="font-semibold">Pago</h3>
@@ -201,9 +187,7 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
           <%= if @payment do %>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="font-semibold text-stone-900">Precio final: ${@payment.final_price_ars}</p>
-              <span class="rounded-full border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-stone-800">
-                {if @payment.payment_status == "paid", do: "Pagado", else: "Pendiente"}
-              </span>
+              <AppointmentState.payment_badge status={@payment.payment_status} />
             </div>
             <%= if @payment.payment_status == "pending" do %>
               <div :if={is_nil(@action)} class="flex flex-wrap gap-2">

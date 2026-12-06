@@ -11,7 +11,7 @@ defmodule Origen.BootstrapAdminSchemaTest do
       )
     )
 
-    config = Application.get_env(:origen, Origen.Repo)
+    config = Origen.Repo.config()
 
     {:ok, connection} =
       Postgrex.start_link(

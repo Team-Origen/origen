@@ -8,7 +8,6 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
   alias Origen.Repo
   alias Origen.Sessions
 
-  @time 1_700_000_010
   @session_key :internal_session_token
   @legacy_env_var "ORIGEN_ACADEMIC_DEMO_PASSWORD_ONLY"
   @legacy_config_key :academic_demo_password_only
@@ -17,7 +16,7 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
     retired: []
   }
 
-  setup %{conn: conn} do
+  setup do
     previous_env = System.get_env(@legacy_env_var)
     previous_config = Application.get_env(:origen, @legacy_config_key)
 
@@ -35,7 +34,7 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
         else: Application.put_env(:origen, @legacy_config_key, previous_config)
     end)
 
-    {:ok, conn: put_private(conn, :internal_auth_test_time, @time)}
+    :ok
   end
 
   test "config/runtime.exs no longer reads the academic demo variable" do
@@ -101,7 +100,7 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
         post(conn, https("/login"), %{
           "identifier" => account.email,
           "password" => account.password,
-          "totp_code" => NimbleTOTP.verification_code(account.seed, time: @time)
+          "totp_code" => NimbleTOTP.verification_code(account.seed)
         })
 
       assert redirected_to(conn) == unquote(destination)
@@ -123,7 +122,7 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
       |> recycle()
       |> get(https("/administrador/cuentas"))
 
-    assert redirected_to(conn) == "/"
+    assert redirected_to(conn) == "/login"
     assert session_count(account.id) == 0
   end
 
@@ -136,7 +135,7 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
       post(conn, https("/login"), %{
         "identifier" => account.email,
         "password" => account.password,
-        "totp_code" => NimbleTOTP.verification_code(account.seed, time: @time)
+        "totp_code" => NimbleTOTP.verification_code(account.seed)
       })
 
     assert html_response(conn, 422) =~ "Sign-in details are invalid"
@@ -177,7 +176,7 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
   # A six-digit code that is valid in none of the previous, current or next periods,
   # so the test never depends on chance or on the validator's drift window.
   defp wrong_code(seed) do
-    now = @time
+    now = System.os_time(:second)
 
     nearby =
       for offset <- [-30, 0, 30], do: NimbleTOTP.verification_code(seed, time: now + offset)

@@ -360,7 +360,7 @@ defmodule OrigenWeb.SecretaryBookingIntegrationTest do
 
     test "deniega el montaje y la reserva asistida a Administrador y Profesional (exclusivo de Secretaría)",
          ctx do
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn_for(ctx.admin), @path)
+      assert get(conn_for(ctx.admin), @path).status == 403
 
       assert {:error, :unauthorized} =
                AssistedBooking.reserve(ctx.admin.id, ctx.patient.id, %{

@@ -87,6 +87,74 @@ defmodule Origen.Booking.AttendanceTest do
              }
   end
 
+  test "enforces start-inclusive attendance and end-inclusive no-show boundaries", %{fixture: f} do
+    early_attended =
+      Fixtures.appointment!(f,
+        start_time: ~U[2026-12-01 11:00:00Z],
+        status: "confirmed"
+      )
+
+    early_no_show =
+      Fixtures.appointment!(f,
+        patient_profile_id: f.other_patient_id,
+        start_time: ~U[2026-12-01 11:30:00Z],
+        status: "confirmed"
+      )
+
+    at_start =
+      Fixtures.appointment!(f,
+        start_time: ~U[2026-12-01 10:00:00Z],
+        status: "confirmed"
+      )
+
+    at_end =
+      Fixtures.appointment!(f,
+        patient_profile_id: f.other_patient_id,
+        start_time: ~U[2026-12-01 09:30:00Z],
+        status: "confirmed"
+      )
+
+    for {appointment, outcome} <- [{early_attended, :attended}, {early_no_show, :no_show}] do
+      before = observable(appointment.id)
+      audit_before = Fixtures.audit_events_for(appointment.id)
+
+      assert {:error, :attendance_not_allowed} =
+               Booking.record_attendance(
+                 Fixtures.professional_principal(f),
+                 appointment.id,
+                 outcome,
+                 now: @now
+               )
+
+      assert observable(appointment.id) == before
+      assert Fixtures.audit_events_for(appointment.id) == audit_before
+    end
+
+    assert {:ok, %{status: "attended"}} =
+             Booking.record_attendance(
+               Fixtures.professional_principal(f),
+               at_start.id,
+               :attended,
+               now: at_start.start_time
+             )
+
+    assert {:ok, %{status: "no_show"}} =
+             Booking.record_attendance(
+               Fixtures.professional_principal(f),
+               at_end.id,
+               :no_show,
+               now: at_end.end_time
+             )
+
+    assert Fixtures.audit_events_for(at_start.id) |> Enum.map(&Enum.at(&1, 2)) == [
+             "appointment_attended"
+           ]
+
+    assert Fixtures.audit_events_for(at_end.id) |> Enum.map(&Enum.at(&1, 2)) == [
+             "appointment_no_show"
+           ]
+  end
+
   test "patient, administrator, and foreign professional are denied without mutation", %{
     fixture: f
   } do
