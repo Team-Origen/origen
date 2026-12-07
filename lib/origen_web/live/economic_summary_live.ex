@@ -1,6 +1,6 @@
 defmodule OrigenWeb.EconomicSummaryLive do
   @moduledoc """
-  Read-only economic summary screen backed by `Origen.Booking.economic_summary/3`.
+  Read-only economic summary screen backed by `Origen.Booking.economic_summary/4`.
 
   The Professional is always derived from the active session. Secretaries may
   select one active Professional from the database-backed calendar listing.
@@ -9,6 +9,17 @@ defmodule OrigenWeb.EconomicSummaryLive do
 
   alias Origen.Appointments.DatabaseCalendar
   alias Origen.Booking
+
+  @statuses [
+    {"", "Todos"},
+    {"requested", "Solicitado"},
+    {"reserved", "Reservado"},
+    {"confirmed", "Confirmado"},
+    {"expired", "Vencido"},
+    {"attended", "Asistido"},
+    {"cancelled", "Cancelado"},
+    {"no_show", "Ausente"}
+  ]
 
   @months ~w(Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre)
 
@@ -46,6 +57,10 @@ defmodule OrigenWeb.EconomicSummaryLive do
           period_error: nil,
           summary_error: nil,
           summary: nil,
+          statuses: @statuses,
+          appointment_status: "",
+          consulted_status: "",
+          status_error: nil,
           consulted_from: month,
           consulted_to: Date.end_of_month(month)
         )
@@ -146,6 +161,22 @@ defmodule OrigenWeb.EconomicSummaryLive do
      |> load_summary()}
   end
 
+  def handle_event("status", %{"appointment_status" => status}, socket)
+      when is_binary(status) do
+    if List.keymember?(@statuses, status, 0) do
+      {:noreply,
+       socket
+       |> assign(appointment_status: status, status_error: nil)
+       |> consult()}
+    else
+      {:noreply, assign(socket, status_error: "Seleccioná un estado de turno válido.")}
+    end
+  end
+
+  def handle_event("status", _params, socket) do
+    {:noreply, assign(socket, status_error: "Seleccioná un estado de turno válido.")}
+  end
+
   defp consult(socket) do
     socket = assign(socket, period_params: period_params(socket), period_error: nil)
 
@@ -161,12 +192,17 @@ defmodule OrigenWeb.EconomicSummaryLive do
            Booking.economic_summary(
              socket.assigns.current_internal_session,
              professional_id,
-             socket.assigns.period_params
+             socket.assigns.period_params,
+             if(socket.assigns.appointment_status == "",
+               do: nil,
+               else: socket.assigns.appointment_status
+             )
            ) do
       assign(socket,
         summary: summary,
         summary_error: nil,
         period_error: nil,
+        consulted_status: socket.assigns.appointment_status,
         consulted_from: summary.period.from,
         consulted_to: summary.period.to
       )
@@ -426,6 +462,28 @@ defmodule OrigenWeb.EconomicSummaryLive do
               {@period_error}
             </p>
           </form>
+          <form id="status-form" phx-change="status" class="space-y-1">
+            <label for="appointment-status" class="block text-xs font-semibold text-text-muted">
+              Estado del turno
+            </label>
+            <select
+              id="appointment-status"
+              name="appointment_status"
+              aria-describedby="status-error"
+              class="rounded-control border border-border bg-surface px-3 py-2.5 focus:ring-2 focus:ring-primary-500"
+            >
+              <option
+                :for={{value, label} <- @statuses}
+                value={value}
+                selected={@appointment_status == value}
+              >
+                {label}
+              </option>
+            </select>
+            <p :if={@status_error} id="status-error" role="alert" class="text-sm text-red-700">
+              {@status_error}
+            </p>
+          </form>
           <div
             :if={@current_role == :secretary}
             id="professional-selector"
@@ -544,6 +602,9 @@ defmodule OrigenWeb.EconomicSummaryLive do
               <span class="sr-only">{month_title(@consulted_from)}</span>
             </p>
           </div>
+          <p id="status-context" class="text-sm text-text-muted">
+            Estado del turno consultado: {elem(List.keyfind(@statuses, @consulted_status, 0), 1)}
+          </p>
           <div class="grid gap-4 md:grid-cols-3" aria-label="Importes del período">
             <section
               :for={
@@ -582,7 +643,7 @@ defmodule OrigenWeb.EconomicSummaryLive do
             role="status"
             class="rounded-surface border border-gray-200 bg-surface p-5 text-sm"
           >
-            No hay turnos elegibles en este período. Los tres importes son cero.
+            No hay importes elegibles para el estado y período consultados. Los tres importes son cero.
           </p>
         </div>
       </div>
