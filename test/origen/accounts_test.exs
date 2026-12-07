@@ -47,13 +47,15 @@ defmodule Origen.AccountsTest do
   describe "authenticate_internal_account/4" do
     test "authenticates an active account with email, password, and valid TOTP" do
       account = create_active_account()
-      code = NimbleTOTP.verification_code(account.seed)
+      fixed_time = 1_700_000_000
+      code = NimbleTOTP.verification_code(account.seed, time: fixed_time)
 
       assert {:ok, result} =
                Accounts.authenticate_internal_account(
                  account.email,
                  account.password,
                  code,
+                 time: fixed_time,
                  keyring: @default_keyring
                )
 
@@ -82,13 +84,15 @@ defmodule Origen.AccountsTest do
 
     test "authenticates by account ID integer" do
       account = create_active_account()
-      code = NimbleTOTP.verification_code(account.seed)
+      fixed_time = 1_700_000_000
+      code = NimbleTOTP.verification_code(account.seed, time: fixed_time)
 
       assert {:ok, result} =
                Accounts.authenticate_internal_account(
                  account.id,
                  account.password,
                  code,
+                 time: fixed_time,
                  keyring: @default_keyring
                )
 
@@ -97,13 +101,15 @@ defmodule Origen.AccountsTest do
 
     test "matches email case-insensitively with leading/trailing whitespace" do
       account = create_active_account(%{email: "Doctor.House@ClinicaOrigen.com"})
-      code = NimbleTOTP.verification_code(account.seed)
+      fixed_time = 1_700_000_000
+      code = NimbleTOTP.verification_code(account.seed, time: fixed_time)
 
       assert {:ok, result} =
                Accounts.authenticate_internal_account(
                  "   DOCTOR.HOUSE@CLINICAORIGEN.COM   ",
                  account.password,
                  code,
+                 time: fixed_time,
                  keyring: @default_keyring
                )
 
@@ -248,13 +254,15 @@ defmodule Origen.AccountsTest do
 
     test "supports create_session: false to only verify credentials" do
       account = create_active_account()
-      code = NimbleTOTP.verification_code(account.seed)
+      fixed_time = 1_700_000_000
+      code = NimbleTOTP.verification_code(account.seed, time: fixed_time)
 
       assert {:ok, result} =
                Accounts.authenticate_internal_account(
                  account.email,
                  account.password,
                  code,
+                 time: fixed_time,
                  create_session: false,
                  keyring: @default_keyring
                )
