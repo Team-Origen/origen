@@ -68,7 +68,8 @@ defmodule OrigenWeb.PatientProfileCompletionLive do
            socket |> assign(:profile, updated_profile) |> assign(:outcome, :derived_to_secretary)}
 
         {:error, %Changeset{} = err_changeset} ->
-          {:noreply, assign(socket, :form, to_form(err_changeset, as: :profile))}
+          {:noreply,
+           assign(socket, :form, to_form(err_changeset, as: :profile, action: :validate))}
 
         {:error, _reason} ->
           {:noreply, put_flash(socket, :error, "Ocurrió un error al procesar los datos.")}
@@ -251,15 +252,16 @@ defmodule OrigenWeb.PatientProfileCompletionLive do
               <.field
                 field={@form[:phone]}
                 type="tel"
-                label="Teléfono (opcional)"
+                label="Teléfono de contacto (opcional)"
+                aria-describedby="profile-phone-help"
                 placeholder="Ej. +5491122334455"
                 class="py-2.5 px-3.5 rounded-md w-full border border-[#AFBAB4] text-[#0A3847] focus:ring-2 focus:ring-[#0A3847] focus:border-[#0A3847]"
                 label_class="block text-xs font-semibold text-[#35545A] mb-1"
               />
             </div>
 
-            <p class="text-xs text-[#35545A]/70 pt-2">
-              * El número telefónico se verificará por separado antes de realizar tu primera reserva.
+            <p id="profile-phone-help" class="text-xs text-[#35545A]/70 pt-2">
+              Podés dejarlo vacío. Si lo ingresás: entre 6 y 20 dígitos, con + inicial opcional, espacios, guiones, puntos o paréntesis. No necesitás verificarlo para reservar.
             </p>
 
             <.button
@@ -285,7 +287,9 @@ defmodule OrigenWeb.PatientProfileCompletionLive do
           <div class="bg-gray-50 border border-[#AFBAB4]/30 rounded-lg p-4 mb-6 text-left text-xs text-[#35545A] space-y-1">
             <p><strong>Estado:</strong> Datos obligatorios completos</p>
 
-            <p><strong>Teléfono:</strong> Pendiente de verificación (requerido para reservar)</p>
+            <p>
+              <strong>Teléfono de contacto:</strong> Opcional; no requiere verificación para reservar.
+            </p>
           </div>
 
           <.link

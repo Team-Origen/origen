@@ -121,7 +121,13 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
 
     required = ~w(first_name last_name birthdate phone)
 
-    if Enum.all?(required, &(input[&1] != "")) and
+    phone_error =
+      %Origen.Patients.Persona{}
+      |> Origen.Patients.Persona.changeset(input)
+      |> Map.fetch!(:errors)
+      |> Keyword.get(:phone)
+
+    if Enum.all?(required, &(input[&1] != "")) and is_nil(phone_error) and
          match?({:ok, _}, Date.from_iso8601(input["birthdate"])) do
       patient = %{
         id: nil,
@@ -138,7 +144,12 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
          selected: nil,
          assisted_attrs: nil,
          assisted_input: input,
-         error: "Completá los datos obligatorios y revisá la fecha de nacimiento."
+         error:
+           if(phone_error,
+             do: "El teléfono " <> elem(phone_error, 0),
+             else:
+               "Completá los datos obligatorios, incluido el teléfono, y revisá la fecha de nacimiento."
+           )
        )}
     end
   end
@@ -613,7 +624,7 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
                   {"first_name", "Nombre", "text"},
                   {"last_name", "Apellido", "text"},
                   {"birthdate", "Fecha de nacimiento", "date"},
-                  {"phone", "Teléfono", "tel"},
+                  {"phone", "Teléfono de contacto (obligatorio)", "tel"},
                   {"email", "Email de contacto (opcional)", "email"}
                 ]
               }>
@@ -622,11 +633,16 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
                   id={"assisted-#{key}"}
                   name={"patient[#{key}]"}
                   type={type}
+                  required={key == "phone"}
+                  aria-describedby={if key == "phone", do: "assisted-phone-help"}
                   value={Map.get(@assisted_input, key, "")}
                   autocomplete="off"
                   class="w-full rounded-lg border-stone-300 text-black"
                 />
               </div>
+              <p id="assisted-phone-help" class="text-xs text-stone-600">
+                Obligatorio para el alta asistida. Entre 6 y 20 dígitos, con + inicial opcional, espacios, guiones, puntos o paréntesis. No requiere verificación para reservar.
+              </p>
               <button type="submit" class="rounded-lg bg-[#0A3847] px-4 py-2 font-semibold text-white">
                 Continuar con el alta
               </button>
