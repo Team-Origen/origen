@@ -43,6 +43,7 @@ defmodule OrigenWeb.AppointmentSessionIsolationTest do
 
     {:ok, patient_view, _patient_html} = live(patient_conn, "/paciente/turnos")
     {:ok, secretary_view, _secretary_html} = live(secretary_conn, "/secretaria/agenda")
+    render_change(secretary_view, "change_date", %{"date" => Date.to_iso8601(organization_date)})
 
     assert has_element?(professional_view, "#appointment-#{appointment.id}")
     assert has_element?(patient_view, "#patient-appointment-#{appointment.id}", "Confirmado")
