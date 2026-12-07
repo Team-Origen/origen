@@ -18,7 +18,7 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
 
   describe "mount authorization" do
     test "redirects unauthenticated visitors to the home page" do
-      assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), @path)
+      assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), @path)
     end
 
     test "redirects internal roles without explicit operational access (administrator and professional)" do
@@ -27,7 +27,7 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
           build_conn()
           |> log_in_internal_account(insert_active_internal_account!(role))
 
-        assert {:error, {:redirect, %{to: "/"}}} = live(conn, @path)
+        assert get(conn, @path).status == 403
       end
     end
 
@@ -57,6 +57,76 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
              )
 
       assert has_element?(view, "#navigation-account-menu form[action='/logout']")
+    end
+  end
+
+  describe "authorized patient list" do
+    test "lists only completed patients and links authorized results with opaque profile ids" do
+      {:ok, %{profile: first_profile}} =
+        Patients.complete_profile("lista.ana@example.test", %{
+          first_name: "Ana",
+          last_name: "Zeta",
+          document_type: "dni",
+          document_number: "39.000.001",
+          birthdate: ~D[1990-03-05],
+          phone: "+5491155554444"
+        })
+
+      {:ok, %{profile: second_profile}} =
+        Patients.complete_profile("lista.bruno@example.test", %{
+          first_name: "Bruno",
+          last_name: "Alfa",
+          document_type: "dni",
+          document_number: "39.000.002",
+          birthdate: ~D[1991-04-06],
+          phone: "+5491166665555"
+        })
+
+      {:ok, view, _html} = live(secretary_conn(), @path)
+
+      assert has_element?(view, "#patient-list")
+      assert has_element?(view, "#patient-list-row-#{second_profile.id}", "Bruno")
+      assert has_element?(view, "#patient-list-row-#{first_profile.id}", "Ana")
+      assert has_element?(view, "#patient-list-row-#{first_profile.id}", "39000001")
+      assert has_element?(view, "#patient-list-row-#{second_profile.id}", "39000002")
+
+      assert has_element?(
+               view,
+               "#patient-list-row-#{first_profile.id} a[href='/secretaria/pacientes/#{first_profile.id}']"
+             )
+
+      assert has_element?(
+               view,
+               "#patient-list-row-#{second_profile.id} a[href='/secretaria/pacientes/#{second_profile.id}']"
+             )
+
+      refute render(view) =~ "lista.ana@example.test"
+      refute render(view) =~ "+5491155554444"
+    end
+
+    test "refreshes the authorized list after assisted registration" do
+      {:ok, view, _html} = live(secretary_conn(), @path)
+
+      view
+      |> form("#persona-search-form",
+        search: %{"document_type" => "dni", "document_number" => "37000111"}
+      )
+      |> render_submit()
+
+      view
+      |> form("#assisted-registration-form",
+        registration: %{
+          "first_name" => "Ana",
+          "last_name" => "Torres",
+          "birthdate" => "1990-03-05",
+          "phone" => "+5491155554444"
+        }
+      )
+      |> render_submit()
+
+      persona = Repo.get_by!(Persona, document_type: "dni", document_number: "37000111")
+      profile = Repo.get_by!(PatientProfile, persona_id: persona.id)
+      assert has_element?(view, "#patient-list-row-#{profile.id}")
     end
   end
 
@@ -104,8 +174,9 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
       assert has_element?(view, "#patient-summary-profile-state", "Completado")
       refute has_element?(view, "#patient-summary-phone")
       refute html =~ "+5491144332211"
-      assert has_element?(view, "#btn-open-replace-access")
-      assert has_element?(view, "#patient-summary-phone-verified", "Teléfono no verificado")
+      assert has_element?(view, "#patient-summary-detail-link")
+      refute has_element?(view, "#btn-open-replace-access")
+      refute has_element?(view, "#patient-summary-phone-verified")
 
       assert has_element?(
                view,
@@ -265,7 +336,7 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
       assert has_element?(view, "#patient-summary-profile-state", "Completado")
       refute has_element?(view, "#patient-summary-phone")
       refute html =~ "+5491155554444"
-      assert has_element?(view, "#patient-summary-email", "No declarado")
+      refute has_element?(view, "#patient-summary-email")
       refute has_element?(view, "#assisted-registration-form")
 
       persona = Repo.get_by!(Persona, document_type: "dni", document_number: "37000111")
@@ -357,7 +428,8 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
 
       assert has_element?(view, "#patient-summary-section")
       assert html =~ "Laura Paz"
-      assert has_element?(view, "#patient-summary-email", "laura.paz@example.test")
+      refute has_element?(view, "#patient-summary-email")
+      refute html =~ "laura.paz@example.test"
 
       persona = Repo.get_by!(Persona, document_type: "dni", document_number: "37000222")
       profile = Repo.get_by!(PatientProfile, persona_id: persona.id)

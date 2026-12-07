@@ -7,6 +7,8 @@ defmodule Origen.TestSupport.AppointmentLifecycleIntegrationHelpers do
   @approval_modes %{"manual" => :manual, "automatic" => :automatic}
   @secretary_approval_modes %{"requested" => :requested, "confirmed" => :confirmed}
 
+  import OrigenWeb.PatientBookingWizardHelpers
+
   alias Origen.{Availability, ConsultationTypes, PatientAccess, Patients, Repo, Sessions}
   alias Origen.Appointments.Calendar
   alias Origen.Booking.Appointment
@@ -46,10 +48,12 @@ defmodule Origen.TestSupport.AppointmentLifecycleIntegrationHelpers do
   def book_as_patient!(_ctx, patient, professional, date, time, type \\ nil) do
     type = type || professional.type
     conn = patient_conn!(patient.profile.email)
-    {:ok, view, _html} = live(conn, "/paciente/turnos/reservar")
+    {:ok, view, _html} = live(conn, "/paciente/turnos/crear")
+    _ = advance_patient_booking(view)
 
     render_change(view, "change_prof", %{"prof_id" => to_string(professional.id)})
     render_change(view, "change_type", %{"type_id" => type.id})
+    advance_patient_booking(view)
     render_change(view, "change_date", %{"date" => Date.to_iso8601(date)})
 
     {:ok, schedule} =
@@ -61,9 +65,10 @@ defmodule Origen.TestSupport.AppointmentLifecycleIntegrationHelpers do
     assert slot, "expected a real available slot at #{time} on #{date}"
 
     view
-    |> element(~s(button[phx-value-slot_id="#{slot.id}"]))
+    |> element(~s(button[phx-value-id="#{slot.id}"]))
     |> render_click()
 
+    review_patient_booking(view)
     html = render_click(view, "confirm_booking")
     assert html =~ expected_booking_message(professional.approval_mode)
 
@@ -140,7 +145,7 @@ defmodule Origen.TestSupport.AppointmentLifecycleIntegrationHelpers do
         "/paciente/acceso/verificar?token=#{token}"
       )
 
-    assert Phoenix.ConnTest.redirected_to(conn) == "/paciente/turnos/reservar"
+    assert Phoenix.ConnTest.redirected_to(conn) == "/paciente/turnos/crear"
     conn
   end
 

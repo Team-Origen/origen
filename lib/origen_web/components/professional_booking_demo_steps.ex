@@ -5,6 +5,8 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
   attr :step, :integer, required: true
   attr :result, :any, default: nil
   attr :demo, :boolean, default: true
+  attr :first_step, :string, default: "Paciente"
+  attr :result_label, :string, default: "Turno confirmado"
 
   def progress(assigns) do
     ~H"""
@@ -15,9 +17,9 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
     >
       <p role="status" class="mb-5 text-xs font-medium tracking-wide text-black">
         <%= if @result do %>
-          {if @demo, do: "Demostración completada", else: "Turno confirmado"}
+          {if @demo, do: "Demostración completada", else: @result_label}
         <% else %>
-          Paso {@step} de 4 · {step_name(@step)}
+          Paso {@step} de 4 · {if @step == 1, do: @first_step, else: step_name(@step)}
         <% end %>
       </p>
       <ol class="flex items-start">
@@ -58,7 +60,7 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
               else: "font-normal text-black"
             )
           ]}>
-            {step_name(number)}
+            {if number == 1, do: @first_step, else: step_name(number)}
           </span>
           <span :if={number < @step or not is_nil(@result)} class="sr-only">Completado</span>
         </li>
@@ -67,7 +69,42 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
     """
   end
 
-  attr :patient, :map, required: true
+  attr :items, :list, required: true
+  attr :label, :string, required: true
+  attr :id_prefix, :string, required: true
+  attr :select_event, :string, required: true
+  attr :selected_id, :any, default: nil
+  slot :inner_block, required: true
+
+  def selection_list(assigns) do
+    ~H"""
+    <ul aria-label={@label} class="space-y-3">
+      <li
+        :for={item <- @items}
+        class={[
+          "flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4",
+          if(item.id == @selected_id,
+            do: "border-[#0A3847] bg-teal-50",
+            else: "border-stone-200"
+          )
+        ]}
+      >
+        <div class="min-w-0 break-words">{render_slot(@inner_block, item)}</div>
+        <button
+          id={"#{@id_prefix}-#{item.id}"}
+          type="button"
+          phx-click={@select_event}
+          phx-value-id={item.id}
+          aria-pressed={to_string(item.id == @selected_id)}
+          class="rounded-lg border border-[#0A3847] px-4 py-2 text-sm font-semibold text-black"
+        >Elegir</button>
+      </li>
+    </ul>
+    """
+  end
+
+  attr :patient, :map, default: nil
+  attr :professional, :map, default: nil
   attr :consultations, :list, required: true
   attr :selected, :any, default: nil
   attr :demo, :boolean, default: true
@@ -81,11 +118,18 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
       <h2 id="consultation-step-title" class="text-xl font-bold text-black">
         Elegí el tipo de consulta
       </h2>
-      <p class="mt-2 text-sm text-stone-600">
+      <p :if={@patient} class="mt-2 text-sm text-stone-600">
         Paciente: {@patient.first_name} {@patient.last_name} · DNI {@patient.document_number}
       </p>
+      <p :if={@professional} class="mt-2 text-sm text-stone-600">
+        Profesional: {@professional.name} · {@professional.specialty}
+      </p>
       <p class="mt-2 text-sm text-stone-500">
-        {if @demo, do: "Consultas de ejemplo.", else: "Tus tipos de consulta disponibles."} La duración determina los horarios que podés elegir.
+        {cond do
+          @demo -> "Consultas de ejemplo."
+          @professional -> "Tipos de consulta del profesional seleccionado."
+          true -> "Tus tipos de consulta disponibles."
+        end} La duración determina los horarios que podés elegir.
       </p>
       <div
         class="mt-6 space-y-3"
@@ -205,7 +249,9 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
     """
   end
 
-  attr :patient, :map, required: true
+  attr :patient, :map, default: nil
+  attr :professional, :map, default: nil
+  attr :disabled, :boolean, default: false
   attr :consultation, :map, required: true
   attr :date, :string, required: true
   attr :slot, :map, required: true
@@ -221,7 +267,7 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
       <h2 id="confirmation-step-title" class="text-xl font-bold text-black">
         {cond do
           @result && @demo -> "Demostración completada"
-          @result -> "Turno confirmado"
+          @result -> result_label(@result, @professional)
           @demo -> "Revisá el turno de ejemplo"
           true -> "Revisá el turno"
         end}
@@ -241,16 +287,36 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
         role="status"
         class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
       >
-        <p class="font-bold">Turno confirmado</p>
-        <p>El turno se creó en tu agenda.</p>
+        <p class="font-bold">{result_label(@result, @professional)}</p>
+        <p>
+          {cond do
+            @professional && @result.status == "requested" ->
+              "La solicitud queda pendiente de aprobación profesional."
+
+            @professional ->
+              "Tu turno quedó confirmado."
+
+            true ->
+              "El turno se creó en tu agenda."
+          end}
+        </p>
+        <p :if={@professional}>Turno ID: #{@result.appointment_id}</p>
+        <p :if={@professional}>
+          Estado: {if @result.status == "requested", do: "Pendiente de aprobación", else: "Confirmado"}
+        </p>
       </div>
       <dl id="booking-summary" class="mt-6 divide-y divide-stone-100">
-        <div class="py-3">
+        <div :if={@professional} class="py-3">
+          <dt class="text-sm text-black">Profesional</dt><dd class="font-semibold text-black">
+            {@professional.name} · {@professional.specialty}
+          </dd>
+        </div>
+        <div :if={@patient} class="py-3">
           <dt class="text-sm text-black">Paciente</dt><dd class="font-semibold text-black">
             {@patient.first_name} {@patient.last_name}
           </dd>
         </div>
-        <div class="py-3">
+        <div :if={@patient} class="py-3">
           <dt class="text-sm text-black">DNI</dt><dd class="text-stone-800">
             {@patient.document_number}
           </dd>
@@ -275,11 +341,16 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
         </div>
       </dl>
       <p :if={is_nil(@result)} class="mt-4 text-sm text-stone-500">
-        {if @demo,
-          do:
-            "En el recorrido real, una reserva del Profesional queda confirmada. Esta acción sólo simula ese resultado.",
-          else:
-            "Al confirmar se creará el turno confirmado y se establecerá la relación con el paciente."}
+        {cond do
+          @demo ->
+            "En el recorrido real, una reserva del Profesional queda confirmada. Esta acción sólo simula ese resultado."
+
+          @professional ->
+            "Al confirmar se revalidarán el horario y tus datos. Según la configuración del profesional, el turno quedará confirmado o pendiente de aprobación."
+
+          true ->
+            "Al confirmar se creará el turno confirmado y se establecerá la relación con el paciente."
+        end}
       </p>
       <footer class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4">
         <button
@@ -303,16 +374,21 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
           type="button"
           phx-click="confirm_booking"
           phx-disable-with="Confirmando…"
-          class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white"
+          disabled={@disabled}
+          class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-300"
         >Confirmar turno</button>
         <.link
           :if={@result}
           id="booking-return-agenda"
           navigate={
-            if @demo, do: ~p"/profesional/agenda", else: ~p"/profesional/agenda?date=#{@date}"
+            cond do
+              @professional -> ~p"/paciente/turnos"
+              @demo -> ~p"/profesional/agenda"
+              true -> ~p"/profesional/agenda?date=#{@date}"
+            end
           }
           class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white"
-        >Volver a mi agenda</.link>
+        >{if @professional, do: "Volver a mis turnos", else: "Volver a mi agenda"}</.link>
       </footer>
     </section>
     """
@@ -341,6 +417,11 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
     </footer>
     """
   end
+
+  defp result_label(%{status: "requested"}, professional) when not is_nil(professional),
+    do: "Solicitud enviada"
+
+  defp result_label(_result, _professional), do: "Turno confirmado"
 
   # Match the consultation-type catalog's ARS display without floating-point conversion.
   defp format_ars(price) do

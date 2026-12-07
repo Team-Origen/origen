@@ -9,6 +9,8 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
 
   use OrigenWeb.LiveViewCase, async: false
 
+  import OrigenWeb.PatientBookingWizardHelpers
+
   alias Ecto.Adapters.SQL
 
   alias Origen.{
@@ -150,12 +152,13 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
              )
 
       patient_conn_1 = magic_link_patient_conn!(ctx.patient_1.email)
-      {:ok, pat_view, _} = live(patient_conn_1, ~p"/paciente/turnos/reservar")
+      {:ok, pat_view, _} = live(patient_conn_1, ~p"/paciente/turnos/crear")
+      _ = advance_patient_booking(pat_view)
 
       assert has_element?(
                pat_view,
-               "#role-navigation #nav-book[href='/paciente/turnos/reservar'][aria-current='page']",
-               "Reservar turno"
+               "#role-navigation #nav-turns[href='/paciente/turnos'][aria-current='page']",
+               "Mis turnos"
              )
 
       # =========================================================================
@@ -357,7 +360,7 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
             appt_man_req_patient.id,
             appt_man_req_sec.id
           ] do
-        assert has_element?(agenda_day_view, "#appointment-#{req_id}", "Solicitado")
+        assert has_element?(agenda_day_view, "#appointment-#{req_id}", "Pendiente de aprobación")
         refute has_element?(agenda_day_view, "#accept-request-#{req_id}")
         refute has_element?(agenda_day_view, "#reject-request-#{req_id}")
         assert has_element?(requests_view, "#accept-request-#{req_id}", "Aceptar")
@@ -755,8 +758,8 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
           ~p"/profesional/solicitudes?date=#{Date.to_iso8601(date)}"
         )
 
-      assert has_element?(prof_view, "#appointment-#{pending_pat.id}", "Solicitado")
-      assert has_element?(prof_view, "#appointment-#{pending_sec.id}", "Solicitado")
+      assert has_element?(prof_view, "#appointment-#{pending_pat.id}", "Pendiente de aprobación")
+      assert has_element?(prof_view, "#appointment-#{pending_sec.id}", "Pendiente de aprobación")
       assert has_element?(prof_view, "#accept-request-#{pending_pat.id}")
       assert has_element?(prof_view, "#accept-request-#{pending_sec.id}")
 
@@ -791,12 +794,12 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
   end
 
   describe "sondas de regresión adversarias (DOM IDs únicos, sesión forjada y multi-intervalo)" do
-    test "mismo paciente con múltiples turnos en el día mantiene IDs DOM únicos y formulario único en tarjeta primaria",
+    test "mismo paciente con múltiples turnos mantiene tarjetas únicas y el formulario solo en su detalle",
          ctx do
       date = ctx.future_date
       date_iso = Date.to_iso8601(date)
 
-      {:ok, _r1} =
+      {:ok, r1} =
         AssistedBooking.reserve(ctx.secretary.id, ctx.patient_1.id, %{
           professional_id: ctx.prof_owner.id,
           consultation_type_id: ctx.prof_owner.type_id,
@@ -816,19 +819,24 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
           ~p"/profesional/agenda?date=#{date_iso}"
         )
 
-      assert has_element?(view, "#patient-access-status-#{ctx.patient_1.id}")
-      assert has_element?(view, "#patient-access-status-#{ctx.patient_1.id}-#{r2.appointment_id}")
-      refute has_element?(view, "#btn-open-replace-access-#{ctx.patient_1.id}")
-
-      refute has_element?(
-               view,
-               "#btn-open-replace-access-#{ctx.patient_1.id}-#{r2.appointment_id}"
-             )
+      for reservation <- [r1, r2] do
+        card = "#appointment-#{reservation.appointment_id}"
+        assert has_element?(view, card)
+        refute has_element?(view, "#{card} [id^='patient-access-']")
+        refute has_element?(view, "#{card} [id^='btn-open-replace-access']")
+      end
 
       render_click(view, "open_replace_access", %{"patient-id" => to_string(ctx.patient_1.id)})
+      refute has_element?(view, "[id^='patient-access-form-']")
 
-      assert has_element?(view, "#patient-access-form-#{ctx.patient_1.id}")
-      refute has_element?(view, "#patient-access-form-#{ctx.patient_1.id}-#{r2.appointment_id}")
+      {:ok, detail, _html} =
+        live(
+          internal_conn(ctx.conn, ctx.prof_owner.token),
+          ~p"/profesional/pacientes/#{ctx.patient_1.id}"
+        )
+
+      detail |> element("#btn-open-replace-access") |> render_click()
+      assert has_element?(detail, "#patient-detail #replace-access-form")
     end
 
     test "principales forjados, entradas malformadas y anti-IDOR fallan cerrado sin mutar datos, y acepta struct InternalSession válido",
@@ -977,18 +985,21 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
   # ===========================================================================
 
   defp book_as_patient_live!(patient_conn, prof, patient, date, time_str, expected_status) do
-    {:ok, view, _html} = live(patient_conn, ~p"/paciente/turnos/reservar")
+    {:ok, view, _html} = live(patient_conn, ~p"/paciente/turnos/crear")
+    _ = advance_patient_booking(view)
 
     render_change(view, "change_prof", %{"prof_id" => to_string(prof.id)})
     render_change(view, "change_type", %{"type_id" => prof.type_id})
+    advance_patient_booking(view)
     render_change(view, "change_date", %{"date" => Date.to_iso8601(date)})
 
     slot_id = "SLOT-#{Date.to_iso8601(date)}-#{String.replace(time_str, ":", "")}"
 
     view
-    |> element(~s(button[phx-value-slot_id="#{slot_id}"]))
+    |> element(~s(button[phx-value-id="#{slot_id}"]))
     |> render_click()
 
+    review_patient_booking(view)
     html = render_click(view, "confirm_booking")
 
     case expected_status do
@@ -1261,7 +1272,7 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
       end
 
     conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{token}")
-    assert redirected_to(conn) == ~p"/paciente/turnos/reservar"
+    assert redirected_to(conn) == ~p"/paciente/turnos/crear"
     conn
   end
 

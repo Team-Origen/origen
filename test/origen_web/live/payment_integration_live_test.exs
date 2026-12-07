@@ -88,9 +88,35 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
     test "#{role} preserves payment on #{outcome} and corrects without enabling repayment",
          context do
       principal = Map.fetch!(context, unquote(role))
-      appointment = appointment(context.fixture, status: "confirmed")
+      day_offset = if unquote(outcome) == :cancelled, do: 2, else: -2
+
+      appointment =
+        appointment(context.fixture,
+          status: "confirmed",
+          start_time: DateTime.add(today(), day_offset, :day)
+        )
+
+      agenda_date =
+        appointment.start_time
+        |> DateTime.shift_zone!(Application.fetch_env!(:origen, :organization_timezone))
+        |> DateTime.to_date()
+        |> Date.to_iso8601()
+
       id = appointment.id
-      {:ok, view, _} = live(internal_conn(principal), unquote(path))
+
+      agenda_path =
+        if unquote(role) == :professional,
+          do: unquote(path) <> "?date=" <> agenda_date,
+          else: unquote(path)
+
+      {:ok, view, _} = live(internal_conn(principal), agenda_path)
+
+      if unquote(role) == :secretary do
+        view
+        |> form("#secretary-agenda-date-form", date: agenda_date)
+        |> render_change()
+      end
+
       open_detail(view, id)
       pay(view, id, "cash")
       view |> element("#close-turn-detail") |> render_click()
@@ -111,6 +137,9 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
         )
         |> render_click()
       end
+
+      assert {:ok, transitioned_history} = Booking.list_appointment_history(principal)
+      assert Enum.find(transitioned_history, &(&1.id == id)).status == to_string(unquote(outcome))
 
       assert {:ok, ^paid} = Booking.get_payment(principal, id)
       open_detail(view, id)
@@ -176,7 +205,7 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
     admin = Fixtures.admin_principal(context.fixture)
 
     assert get(internal_conn(admin), "/profesional/agenda").status == 403
-    assert {:error, {:redirect, _}} = live(internal_conn(admin), "/secretaria/agenda")
+    assert get(internal_conn(admin), "/secretaria/agenda").status == 403
 
     assert {:error, :unauthorized} = Booking.get_payment(admin, id)
   end
@@ -189,7 +218,7 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
       )
 
     assert {:ok, _} = Booking.record_payment(context.professional, appointment.id, "cash")
-    {:ok, view, _} = live(internal_conn(context.professional), "/profesional/agenda")
+    {:ok, view, _} = live(internal_conn(context.professional), "/profesional/agenda/historial")
 
     assert has_element?(
              view,
@@ -206,9 +235,15 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
   test "cards keep lifecycle controls and open the original staged dialog without inline financial forms",
        context do
-    appointment = appointment(context.fixture, status: "confirmed")
+    start_time = DateTime.add(today(), 1, :day)
+    appointment = appointment(context.fixture, status: "confirmed", start_time: start_time)
     id = appointment.id
-    {:ok, view, _} = live(internal_conn(context.professional), "/profesional/agenda")
+
+    {:ok, view, _} =
+      live(
+        internal_conn(context.professional),
+        "/profesional/agenda?date=#{Date.to_iso8601(DateTime.to_date(start_time))}"
+      )
 
     assert has_element?(
              view,
@@ -217,9 +252,10 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
            )
 
     assert has_element?(view, "#view-turn-#{id}.border-sky-300.text-sky-700")
+    assert has_element?(view, "#view-turn-#{id}[aria-haspopup='dialog']")
     assert has_element?(view, "#cancel-appointment-#{id}", "Cancelar con motivo")
-    assert has_element?(view, "#appointment-#{id} [phx-value-outcome='attended']")
-    assert has_element?(view, "#appointment-#{id} [phx-value-outcome='no_show']")
+    assert has_element?(view, "#appointment-#{id} [phx-value-outcome='attended'][disabled]")
+    assert has_element?(view, "#appointment-#{id} [phx-value-outcome='no_show'][disabled]")
     refute has_element?(view, "#appointment-#{id} form[phx-submit='update_price']")
     refute has_element?(view, "#appointment-#{id} form[phx-submit='register_payment']")
     refute has_element?(view, "[role='dialog']")
@@ -227,9 +263,14 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
     assert has_element?(
              view,
-             "#turn-detail[role='dialog'][aria-modal='true']",
+             "#turn-detail[role='dialog'][aria-modal='true'][aria-labelledby='detail-title'][phx-hook='Phoenix.FocusWrap']",
              "Detalle del turno"
            )
+
+    assert has_element?(view, "#turn-detail-start[tabindex='0'][aria-hidden='true']")
+    assert has_element?(view, "#turn-detail-end[tabindex='0'][aria-hidden='true']")
+    assert has_element?(view, "#turn-detail[phx-window-keydown][phx-key='Escape']")
+    assert has_element?(view, "#close-turn-detail[aria-label='Cerrar detalle']")
 
     assert has_element?(view, "#detail-schedule", "30 min")
     assert has_element?(view, "#detail-status", "Confirmado")
@@ -248,9 +289,42 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
 
     assert Decimal.equal?(price, "100.00")
     assert {:ok, []} = Booking.list_payment_actions(context.professional, id)
-    view |> element("#history-view-turn-#{id}") |> render_click()
-    assert has_element?(view, "#turn-detail", "Detalle del turno")
-    refute has_element?(view, "#professional-appointment-history form[phx-submit='update_price']")
+
+    elapsed_start_time = DateTime.add(today(), -1, :day)
+
+    elapsed_appointment =
+      appointment(context.fixture, status: "confirmed", start_time: elapsed_start_time)
+
+    elapsed_id = elapsed_appointment.id
+
+    {:ok, elapsed_view, _} =
+      live(
+        internal_conn(context.professional),
+        "/profesional/agenda?date=#{Date.to_iso8601(DateTime.to_date(elapsed_start_time))}"
+      )
+
+    assert has_element?(
+             elapsed_view,
+             "#appointment-#{elapsed_id} [phx-value-outcome='attended']"
+           )
+
+    assert has_element?(
+             elapsed_view,
+             "#appointment-#{elapsed_id} [phx-value-outcome='no_show']"
+           )
+
+    refute has_element?(elapsed_view, "#cancel-appointment-#{elapsed_id}")
+
+    {:ok, history_view, _} =
+      live(internal_conn(context.professional), "/profesional/agenda/historial")
+
+    history_view |> element("#history-view-turn-#{id}") |> render_click()
+    assert has_element?(history_view, "#turn-detail", "Detalle del turno")
+
+    refute has_element?(
+             history_view,
+             "#professional-appointment-history form[phx-submit='update_price']"
+           )
   end
 
   defp today, do: DateTime.new!(Date.utc_today(), ~T[10:00:00], "Etc/UTC")

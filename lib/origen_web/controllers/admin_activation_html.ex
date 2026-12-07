@@ -47,7 +47,7 @@ defmodule OrigenWeb.AdminActivationHTML do
             Con este email vas a iniciar sesión como administrador.
           </.field_help_text>
         </div>
-        <.credential_fields password_only={@password_only} />
+        <.credential_fields />
         <div class="pt-2">
           <.button type="submit" color="primary" size="lg" class="w-full">
             Activar cuenta

@@ -3,7 +3,8 @@ defmodule OrigenWeb.UrlMigrationTest do
 
   @aliases [
     {"/access", "/paciente/acceso"},
-    {"/patient/calendar", "/paciente/turnos/reservar"},
+    {"/patient/calendar", "/paciente/turnos/crear"},
+    {"/paciente/turnos/reservar", "/paciente/turnos/crear"},
     {"/patient/phone/verify", "/paciente/telefono/verificar"},
     {"/admin/internal", "/administrador/cuentas"}
   ]
@@ -11,7 +12,16 @@ defmodule OrigenWeb.UrlMigrationTest do
   for {old, canonical} <- @aliases do
     test "#{old} redirects without losing query parameters", %{conn: conn} do
       query = "?date=2026-04-10&date=&from=legacy%2Fscreen&flag"
-      conn = get(conn, unquote(old) <> query)
+
+      conn =
+        case unquote(old) do
+          "/admin/internal" ->
+            get(log_in_internal_account(conn, insert_admin!()), unquote(old) <> query)
+
+          _ ->
+            get(conn, unquote(old) <> query)
+        end
+
       assert redirected_to(conn, 302) == unquote(canonical) <> query
     end
   end
@@ -23,7 +33,7 @@ defmodule OrigenWeb.UrlMigrationTest do
           "/profesional/ajustes",
           "/profesional/ajustes/perfil"
         ] do
-      assert conn |> recycle() |> get(path) |> response(401) == "Unauthorized"
+      assert conn |> recycle() |> get(path) |> response(302) == ""
     end
   end
 
@@ -32,7 +42,7 @@ defmodule OrigenWeb.UrlMigrationTest do
   end
 
   test "canonical protected patient screens retain session checks", %{conn: conn} do
-    for path <- ["/paciente/turnos/reservar", "/paciente/telefono/verificar"] do
+    for path <- ["/paciente/turnos/crear", "/paciente/telefono/verificar"] do
       assert conn |> recycle() |> get(path) |> redirected_to() == "/paciente/acceso"
     end
   end
@@ -63,7 +73,7 @@ defmodule OrigenWeb.UrlMigrationTest do
       end
 
     response = get(conn, "/access/verify?" <> URI.encode_query(%{"token" => token}))
-    assert redirected_to(response) == "/paciente/turnos/reservar"
+    assert redirected_to(response) == "/paciente/turnos/crear"
     assert get_session(response, :patient_email) == email
     replay = conn |> recycle() |> get("/access/verify?" <> URI.encode_query(%{"token" => token}))
     assert redirected_to(replay) == "/paciente/acceso"
@@ -115,5 +125,17 @@ defmodule OrigenWeb.UrlMigrationTest do
       assert current.plug_opts == action
       assert legacy.plug_opts == action
     end
+  end
+
+  defp insert_admin! do
+    %{rows: [[id]]} =
+      Origen.Repo.query!("""
+      INSERT INTO internal_accounts
+        (role, state, password_hash, totp_secret, activated_at)
+      VALUES ('administrator', 'active', 'test_password_hash', 'test_totp_secret', clock_timestamp())
+      RETURNING id
+      """)
+
+    %{id: id}
   end
 end

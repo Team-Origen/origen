@@ -108,7 +108,7 @@ defmodule Origen.Integration.DemoRunbookVerificationTest do
       assert "/paciente/acceso" in paths
       assert "/patient/profile/complete" in paths
       assert "/paciente/telefono/verificar" in paths
-      assert "/paciente/turnos/reservar" in paths
+      assert "/paciente/turnos/crear" in paths
       assert "/profesional/agenda" in paths
     end
   end

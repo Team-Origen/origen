@@ -15,11 +15,11 @@ Integra y verifica el alcance completo de la issue padre [#284](https://github.c
 1. **Acceso desde la barra de navegación de cada rol:**
    - **Profesional** (`#role-navigation[data-role="professional"]`): `#nav-agenda` lleva directamente a `/profesional/agenda`, donde se operan el panel de modalidad de aprobación (`#approval-config-panel`), el listado diario con solicitudes pendientes (`#request-actions-*`) y el botón `#create-professional-appointment` hacia `/profesional/agenda/crear`.
    - **Secretaría** (`#role-navigation[data-role="secretary"]`): `#nav-patients` lleva a `/secretaria/pacientes` para la búsqueda por documento y reserva asistida en todas las agendas del centro.
-   - **Paciente** (`#role-navigation[data-role="patient"]`): `#nav-book` lleva a `/paciente/turnos/reservar` tras autenticarse por Magic Link.
+   - **Paciente** (`#role-navigation[data-role="patient"]`): desde #551, `#nav-turns` lleva a `/paciente/turnos`; «Crear turno» en esa pantalla abre `/paciente/turnos/crear`. Ya no hay `#nav-book`. El acceso por Magic Link conserva la entrada directa al recorrido de reserva con la URL nueva.
 
 2. **Matriz normativa de modalidades en los tres canales reales (sin dobles):**
    - **Modo automático (`approval_mode: :automatic`):**
-     - Paciente autónomo (`/paciente/turnos/reservar` → `BookingService.reserve/2`): nace `confirmed`.
+     - Paciente autónomo (`/paciente/turnos/crear` → `BookingService.reserve/2`): nace `confirmed`.
      - Secretaría asistida (`/secretaria/pacientes` → `AssistedBooking.reserve/4`): nace `confirmed` (incluso si `secretary_approval_mode` permanecía en `requested`).
      - Profesional propio (`/profesional/agenda/crear` → `Booking.reserve_professional_appointment/3` y `Booking.register_and_reserve_professional_appointment/2`): nace siempre `confirmed`.
    - **Modo manual con subconfiguración de Secretaría en confirmación directa (`approval_mode: :manual`, `secretary_approval_mode: :confirmed`):**

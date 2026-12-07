@@ -210,10 +210,19 @@ defmodule Origen.Booking do
   @doc "Lists internal payment actions for authorized staff within their appointment scope."
   defdelegate list_payment_actions(principal, appointment_id), to: Payments, as: :list_actions
 
-  @doc "Returns one authorized Professional's read-only economic summary for a period."
-  defdelegate economic_summary(principal, professional_id, period_params),
-    to: EconomicSummary,
-    as: :read
+  @doc """
+  Returns one authorized Professional's read-only economic summary for a period.
+  The optional appointment status is a single status string; nil (default) means All.
+  Invalid statuses return `{:error, :invalid_appointment_status}`.
+  """
+  defdelegate economic_summary(
+                principal,
+                professional_id,
+                period_params,
+                appointment_status \\ nil
+              ),
+              to: EconomicSummary,
+              as: :read
 
   @doc """
   Consulta la configuración de modalidad de aprobación del profesional (Issue #284 / #322).

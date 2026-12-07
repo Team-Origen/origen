@@ -1,6 +1,8 @@
 defmodule OrigenWeb.PatientBookingRealDatabaseTimezoneFlowTest do
   use OrigenWeb.LiveViewCase, async: false
 
+  import OrigenWeb.PatientBookingWizardHelpers
+
   alias Origen.{Availability, Booking, ConsultationTypes, PatientAccess, Patients, Repo, Sessions}
   alias Origen.Appointments.{Calendar, DatabaseCalendar}
   alias Origen.ConsultationTypes.DatabaseCatalog
@@ -83,9 +85,23 @@ defmodule OrigenWeb.PatientBookingRealDatabaseTimezoneFlowTest do
     booking_date = next_future_weekday()
     conn = authenticated_conn!(ctx.email)
 
-    {:ok, view, html} = live(conn, ~p"/paciente/turnos/reservar")
-    assert html =~ "Consulta 30 (30 min)"
-    assert html =~ "Consulta 60 (60 min)"
+    {:ok, view, _initial_html} = live(conn, ~p"/paciente/turnos/crear")
+    html = advance_patient_booking(view)
+    assert html =~ "30 minutos"
+    render_click(view, "go_booking_step", %{"step" => "2"})
+    assert has_element?(view, "#consultation-#{ctx.type_60.id}", "60 minutos")
+
+    assert has_element?(
+             view,
+             "#consultation-color-#{ctx.type_30.id}[style='background-color: #0A3847']"
+           )
+
+    assert has_element?(
+             view,
+             "#consultation-color-#{ctx.type_60.id}[style='background-color: #35545A']"
+           )
+
+    advance_patient_booking(view)
 
     html = render_change(view, "change_date", %{"date" => Date.to_iso8601(booking_date)})
     assert html =~ "08:00"
@@ -101,12 +117,13 @@ defmodule OrigenWeb.PatientBookingRealDatabaseTimezoneFlowTest do
 
     html =
       view
-      |> element(~s(button[phx-value-slot_id="#{slot_30.id}"]))
+      |> element(~s(button[phx-value-id="#{slot_30.id}"]))
       |> render_click()
 
     assert html =~ "08:00 a 08:30"
     refute html =~ "06:00"
 
+    review_patient_booking(view)
     html = render_click(view, "confirm_booking")
     assert html =~ "Turno confirmado"
     assert html =~ "08:00 a 08:30"
@@ -169,7 +186,7 @@ defmodule OrigenWeb.PatientBookingRealDatabaseTimezoneFlowTest do
     assert {:ok, :delivered} = PatientAccess.request_magic_link(email)
     token = receive_magic_token!(email)
     conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{token}")
-    assert redirected_to(conn) == ~p"/paciente/turnos/reservar"
+    assert redirected_to(conn) == ~p"/paciente/turnos/crear"
     assert get_session(conn, :patient_email) == email
     conn
   end

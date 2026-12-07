@@ -287,184 +287,141 @@ defmodule OrigenWeb.AdminActivationControllerTest do
     assert {:ok, ^seed} = Credentials.decrypt_seed(encrypted_seed, keyring())
   end
 
-  describe "with the academic demo flag on" do
-    setup do
-      Application.put_env(:origen, :academic_demo_password_only, true)
-      :ok
-    end
-
-    test "activates the first administrator with password only, storing an encrypted TOTP secret",
-         %{conn: conn} do
-      invitation = issue_invitation()
-
-      page_conn =
-        conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
-
-      body = html_response(page_conn, 200)
-      assert body =~ ~s(type="password")
-      refute body =~ "otpauth://"
-      refute body =~ ~s(name="totp_code")
-
-      success_conn =
-        page_conn
-        |> recycle()
-        |> post(https(~p"/administrador/activar"), %{
-          "email" => " Admin.Demo@Gmail.com ",
-          "password" => "a-secure-password",
-          "password_confirmation" => "a-secure-password"
-        })
-
-      assert redirected_to(success_conn) == ~p"/login"
-
-      assert Repo.query!("SELECT email FROM internal_accounts WHERE id = $1", [
-               invitation.account_id
-             ]).rows == [["admin.demo@gmail.com"]]
-
-      [["active", password_hash, encrypted_seed]] = account_credentials(invitation.account_id)
-      assert Credentials.verify_password("a-secure-password", password_hash)
-      assert {:ok, seed} = Credentials.decrypt_seed(encrypted_seed, keyring())
-      assert byte_size(seed) > 0
-      assert [[consumed_at, nil]] = invitation_state(invitation.invitation_id)
-      assert not is_nil(consumed_at)
-
-      # The first Administrator signs in with the email chosen at activation.
-      login_conn =
-        post(build_conn(), https(~p"/login"), %{
-          "identifier" => "admin.demo@gmail.com",
-          "password" => "a-secure-password"
-        })
-
-      assert redirected_to(login_conn) == "/administrador/cuentas"
-    end
-
-    test "labels both password fields, uses the app theme and asks for the sign-in email", %{
-      conn: conn
-    } do
-      invitation = issue_invitation()
-
-      body =
-        conn
-        |> exchange(invitation)
-        |> recycle()
-        |> get(https(~p"/administrador/activar"))
-        |> html_response(200)
-
-      assert body =~ ~s(data-theme="light")
-      assert body =~ ~r/<label[^>]*for="password"[^>]*>\s*Contraseña\s*</
-      assert body =~ ~r/<label[^>]*for="password_confirmation"[^>]*>\s*Confirmar contraseña\s*</
-      assert body =~ ~r/<label[^>]*for="email"[^>]*>\s*Email\s*</
-      assert body =~ ~s(type="email")
-      refute body =~ "ID de cuenta"
-    end
-
-    test "still rejects a password shorter than 12 bytes without persisting factors", %{
-      conn: conn
-    } do
-      invitation = issue_invitation()
-
-      page_conn =
-        conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
-
-      conn =
-        page_conn
-        |> recycle()
-        |> post(https(~p"/administrador/activar"), %{
-          "email" => "admin@example.test",
-          "password" => "short",
-          "password_confirmation" => "short"
-        })
-
-      body = html_response(conn, 422)
-      assert body =~ "Los datos de activación no son válidos"
-      refute body =~ ~s(name="totp_code")
-      assert account_credentials(invitation.account_id) == [["pending_activation", nil, nil]]
-    end
-
-    test "names each rejection reason on screen and in the log, without secrets", %{conn: conn} do
-      cases = [
-        {%{
-           "email" => "admin@example.test",
-           "password" => "a-secure-password",
-           "password_confirmation" => "another-password"
-         }, "Las contraseñas no coinciden", "password_mismatch"},
-        {%{
-           "email" => "admin@example.test",
-           "password" => "short",
-           "password_confirmation" => "short"
-         }, "al menos 12 caracteres", "password_length"},
-        {%{"password" => "a-secure-password"}, "Completá todos los campos", "missing_fields"},
-        {%{
-           "email" => "not-an-email",
-           "password" => "a-secure-password",
-           "password_confirmation" => "a-secure-password"
-         }, "El email no tiene un formato válido", "invalid_email"}
-      ]
-
-      for {params, message, reason} <- cases do
-        invitation = issue_invitation()
-
-        page_conn =
-          conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
-
-        {post_conn, log} =
-          ExUnit.CaptureLog.with_log(fn ->
-            page_conn |> recycle() |> post(https(~p"/administrador/activar"), params)
-          end)
-
-        body = html_response(post_conn, 422)
-        assert body =~ message
-        assert log =~ "admin activation rejected reason=#{reason}"
-        refute log =~ "a-secure-password"
-        refute log =~ "another-password"
-        assert account_credentials(invitation.account_id) == [["pending_activation", nil, nil]]
-
-        Repo.query!("DELETE FROM internal_account_invitations")
-        Repo.query!("DELETE FROM internal_accounts")
-      end
-    end
-
-    test "reports an invalid server TOTP keyring as unavailable, not as a user error", %{
-      conn: conn
-    } do
-      invitation = issue_invitation()
-
-      page_conn =
-        conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
-
-      bad_keyring = %{active: %{tag: "seed.prod.v1", key: "too-short"}, retired: []}
-      Application.put_env(:origen, :totp_keyring, bad_keyring)
-      Application.put_env(:origen, :bootstrap_admin_totp_keyring, bad_keyring)
-
-      {post_conn, log} =
-        ExUnit.CaptureLog.with_log(fn ->
-          page_conn
-          |> recycle()
-          |> post(https(~p"/administrador/activar"), %{
-            "email" => "admin@example.test",
-            "password" => "a-secure-password",
-            "password_confirmation" => "a-secure-password"
-          })
-        end)
-
-      body = html_response(post_conn, 503)
-      assert body =~ "problema de configuración del servidor"
-      refute body =~ "Los datos de activación no son válidos"
-      assert log =~ "admin activation rejected reason=totp_keyring_invalid"
-      refute log =~ "too-short"
-      assert account_credentials(invitation.account_id) == [["pending_activation", nil, nil]]
-    end
-  end
-
-  test "without the academic demo flag, activation without a TOTP code stays rejected", %{
-    conn: conn
-  } do
-    Application.put_env(:origen, :academic_demo_password_only, false)
+  test "stores the sign-in email trimmed and downcased", %{conn: conn} do
     invitation = issue_invitation()
 
     page_conn =
       conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
 
-    assert html_response(page_conn, 200) =~ "otpauth://"
+    seed = page_conn |> html_response(200) |> totp_seed_from_page()
+
+    success_conn =
+      page_conn
+      |> recycle()
+      |> post(https(~p"/administrador/activar"), %{
+        "email" => " Admin.Demo@Gmail.com ",
+        "password" => "a-secure-password",
+        "password_confirmation" => "a-secure-password",
+        "totp_code" => NimbleTOTP.verification_code(seed)
+      })
+
+    assert redirected_to(success_conn) == ~p"/login"
+
+    assert Repo.query!("SELECT email FROM internal_accounts WHERE id = $1", [
+             invitation.account_id
+           ]).rows == [["admin.demo@gmail.com"]]
+  end
+
+  test "labels both password fields, uses the app theme and asks for the sign-in email", %{
+    conn: conn
+  } do
+    invitation = issue_invitation()
+
+    body =
+      conn
+      |> exchange(invitation)
+      |> recycle()
+      |> get(https(~p"/administrador/activar"))
+      |> html_response(200)
+
+    assert body =~ ~s(data-theme="light")
+    assert body =~ ~r/<label[^>]*for="password"[^>]*>\s*Contraseña\s*</
+    assert body =~ ~r/<label[^>]*for="password_confirmation"[^>]*>\s*Confirmar contraseña\s*</
+    assert body =~ ~r/<label[^>]*for="email"[^>]*>\s*Email\s*</
+    assert body =~ ~s(type="email")
+    refute body =~ "ID de cuenta"
+  end
+
+  test "names each rejection reason on screen and in the log, without secrets", %{conn: conn} do
+    cases = [
+      {%{
+         "email" => "admin@example.test",
+         "password" => "a-secure-password",
+         "password_confirmation" => "another-password"
+       }, "Las contraseñas no coinciden", "password_mismatch"},
+      {%{
+         "email" => "admin@example.test",
+         "password" => "short",
+         "password_confirmation" => "short"
+       }, "al menos 12 caracteres", "password_length"},
+      {%{"password" => "a-secure-password"}, "Completá todos los campos", "missing_fields"},
+      {%{
+         "email" => "not-an-email",
+         "password" => "a-secure-password",
+         "password_confirmation" => "a-secure-password"
+       }, "El email no tiene un formato válido", "invalid_email"}
+    ]
+
+    for {params, message, reason} <- cases do
+      invitation = issue_invitation()
+
+      page_conn =
+        conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
+
+      seed = page_conn |> html_response(200) |> totp_seed_from_page()
+      params = Map.put(params, "totp_code", NimbleTOTP.verification_code(seed))
+
+      {post_conn, log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          page_conn |> recycle() |> post(https(~p"/administrador/activar"), params)
+        end)
+
+      body = html_response(post_conn, 422)
+      assert body =~ message
+      assert log =~ "admin activation rejected reason=#{reason}"
+      refute log =~ "a-secure-password"
+      refute log =~ "another-password"
+      assert account_credentials(invitation.account_id) == [["pending_activation", nil, nil]]
+
+      Repo.query!("DELETE FROM internal_account_invitations")
+      Repo.query!("DELETE FROM internal_accounts")
+    end
+  end
+
+  test "reports an invalid server TOTP keyring as unavailable, not as a user error", %{
+    conn: conn
+  } do
+    invitation = issue_invitation()
+
+    page_conn =
+      conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
+
+    seed = page_conn |> html_response(200) |> totp_seed_from_page()
+
+    bad_keyring = %{active: %{tag: "seed.prod.v1", key: "too-short"}, retired: []}
+    Application.put_env(:origen, :totp_keyring, bad_keyring)
+    Application.put_env(:origen, :bootstrap_admin_totp_keyring, bad_keyring)
+
+    {post_conn, log} =
+      ExUnit.CaptureLog.with_log(fn ->
+        page_conn
+        |> recycle()
+        |> post(https(~p"/administrador/activar"), %{
+          "email" => "admin@example.test",
+          "password" => "a-secure-password",
+          "password_confirmation" => "a-secure-password",
+          "totp_code" => NimbleTOTP.verification_code(seed)
+        })
+      end)
+
+    body = html_response(post_conn, 503)
+    assert body =~ "problema de configuración del servidor"
+    refute body =~ "Los datos de activación no son válidos"
+    assert log =~ "admin activation rejected reason=totp_keyring_invalid"
+    refute log =~ "too-short"
+    assert account_credentials(invitation.account_id) == [["pending_activation", nil, nil]]
+  end
+
+  test "a leftover academic demo setting does not skip TOTP enrollment", %{conn: conn} do
+    Application.put_env(:origen, :academic_demo_password_only, true)
+    invitation = issue_invitation()
+
+    page_conn =
+      conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
+
+    body = html_response(page_conn, 200)
+    assert body =~ "otpauth://"
+    assert body =~ ~s(name="totp_code")
 
     conn =
       page_conn

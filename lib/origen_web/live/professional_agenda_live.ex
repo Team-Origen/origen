@@ -10,10 +10,9 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
   use OrigenWeb, :live_view
 
   alias Origen.Booking
-  alias Origen.PatientAccess
-  alias Origen.Patients
-  alias OrigenWeb.Components.AppointmentLifecycle
   alias OrigenWeb.Components.AgendaAppointmentCard
+  alias OrigenWeb.Components.AgendaAttendance
+  alias OrigenWeb.Components.AppointmentState
 
   @lifecycle_statuses ~w(requested confirmed)
 
@@ -30,20 +29,11 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
        loading: false,
        error: nil,
        appointments: [],
-       access_action: nil,
-       access_patient_id: nil,
-       access_form: nil,
-       access_error: nil,
-       access_feedback: nil,
-       history: [],
-       history_error: nil,
        cancellation_appointment_id: nil,
        cancellation_reason: "",
-       organization_timezone: Application.fetch_env!(:origen, :organization_timezone),
-       lifecycle_statuses: @lifecycle_statuses
+       organization_timezone: Application.fetch_env!(:origen, :organization_timezone)
      )
-     |> load_agenda(date)
-     |> load_history()}
+     |> load_agenda(date)}
   end
 
   @impl true
@@ -58,7 +48,10 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
             {:noreply, load_agenda(socket, parsed_date)}
 
           {:error, _} ->
-            {:noreply, assign(socket, error: :invalid_date, appointments: [], loading: false)}
+            {:noreply,
+             socket
+             |> assign(error: :invalid_date, appointments: [], loading: false)
+             |> AgendaAttendance.refresh_timing([], connected?(socket))}
         end
     end
   end
@@ -66,7 +59,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
   @impl true
   def handle_event("open_turn_detail", %{"appointment_id" => id}, socket) do
     appointment =
-      Enum.find(socket.assigns.appointments ++ socket.assigns.history, fn appointment ->
+      Enum.find(socket.assigns.appointments, fn appointment ->
         to_string(appointment.id) == id
       end)
 
@@ -85,7 +78,10 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
          push_patch(socket, to: ~p"/profesional/agenda?date=#{Date.to_iso8601(parsed_date)}")}
 
       {:error, _} ->
-        {:noreply, assign(socket, error: :invalid_date, appointments: [], loading: false)}
+        {:noreply,
+         socket
+         |> assign(error: :invalid_date, appointments: [], loading: false)
+         |> AgendaAttendance.refresh_timing([], connected?(socket))}
     end
   end
 
@@ -109,97 +105,20 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
   end
 
   @impl true
-  def handle_event("open_link_access", %{"patient-id" => patient_id}, socket) do
-    {:noreply,
-     socket
-     |> assign(:access_action, :link)
-     |> assign(:access_patient_id, patient_id)
-     |> assign(:access_form, %{email: ""})
-     |> assign(:access_error, nil)}
-  end
-
-  @impl true
-  def handle_event("open_replace_access", %{"patient-id" => patient_id}, socket) do
-    {:noreply,
-     socket
-     |> assign(:access_action, :replace)
-     |> assign(:access_patient_id, patient_id)
-     |> assign(:access_form, %{new_email: "", reason: ""})
-     |> assign(:access_error, nil)}
-  end
-
-  @impl true
-  def handle_event("cancel_access_action", _params, socket) do
-    {:noreply,
-     socket
-     |> assign(:access_action, nil)
-     |> assign(:access_patient_id, nil)
-     |> assign(:access_form, nil)
-     |> assign(:access_error, nil)}
-  end
-
-  @impl true
-  def handle_event("submit_link_access", %{"access" => params}, socket) do
-    account_id = socket.assigns.current_internal_session.account_id
-
-    case Patients.link_patient_access_email(
-           parse_patient_id(Map.get(params, "patient_id")),
-           Map.get(params, "email", ""),
-           account_id
-         ) do
-      {:ok, _result} ->
-        {:noreply,
-         socket
-         |> assign(:access_action, nil)
-         |> assign(:access_patient_id, nil)
-         |> assign(:access_form, nil)
-         |> assign(:access_error, nil)
-         |> assign(
-           :access_feedback,
-           "Correo de acceso vinculado. El paciente debe completar el Magic Link para verificar la posesión."
-         )
-         |> load_agenda(socket.assigns.date)}
-
-      {:error, reason} ->
-        {:noreply, assign(socket, :access_error, access_error_message(reason))}
-    end
-  end
-
-  @impl true
-  def handle_event("submit_replace_access", %{"access" => params}, socket) do
-    account_id = socket.assigns.current_internal_session.account_id
-
-    case Patients.replace_patient_access_email(
-           parse_patient_id(Map.get(params, "patient_id")),
-           Map.get(params, "new_email", ""),
-           account_id,
-           Map.get(params, "reason", "")
-         ) do
-      {:ok, _result} ->
-        {:noreply,
-         socket
-         |> assign(:access_action, nil)
-         |> assign(:access_patient_id, nil)
-         |> assign(:access_form, nil)
-         |> assign(:access_error, nil)
-         |> assign(
-           :access_feedback,
-           "Correo de acceso reemplazado. El nuevo correo debe completar el Magic Link para verificar la posesión."
-         )
-         |> load_agenda(socket.assigns.date)}
-
-      {:error, reason} ->
-        {:noreply, assign(socket, :access_error, access_error_message(reason))}
-    end
-  end
-
-  @impl true
   def handle_event("open_cancellation", %{"appointment_id" => id_str}, socket) do
     case parse_appointment_id(id_str) do
       {:ok, appointment_id} ->
+        socket = load_agenda(socket, socket.assigns.date)
+
+        eligible? =
+          Enum.any?(socket.assigns.appointments, fn appointment ->
+            appointment.id == appointment_id and
+              cancellable?(appointment, socket.assigns.cancellation_now)
+          end)
+
         {:noreply,
          assign(socket,
-           cancellation_appointment_id: appointment_id,
+           cancellation_appointment_id: if(eligible?, do: appointment_id),
            cancellation_reason: ""
          )}
 
@@ -237,14 +156,17 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
          cancellation_reason: ""
        )
        |> put_flash(:info, "Turno cancelado y conservado en el historial.")
-       |> load_agenda(socket.assigns.date)
-       |> load_history()}
+       |> load_agenda(socket.assigns.date)}
     else
       :error ->
         {:noreply, put_flash(socket, :error, "El identificador del turno no es válido.")}
 
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, lifecycle_error_message(reason))}
+      {:error, error} ->
+        {:noreply,
+         socket
+         |> assign(cancellation_reason: reason)
+         |> load_agenda(socket.assigns.date)
+         |> put_flash(:error, lifecycle_error_message(error))}
     end
   end
 
@@ -267,11 +189,13 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
             {:noreply,
              socket
              |> put_flash(:info, "Se registró la #{label} del turno.")
-             |> load_agenda(socket.assigns.date)
-             |> load_history()}
+             |> load_agenda(socket.assigns.date)}
 
           {:error, reason} ->
-            {:noreply, put_flash(socket, :error, lifecycle_error_message(reason))}
+            {:noreply,
+             socket
+             |> load_agenda(socket.assigns.date)
+             |> put_flash(:error, attendance_error_message(reason, outcome))}
         end
 
       :error ->
@@ -279,13 +203,28 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
     end
   end
 
-  # Un ID malformado nunca debe tumbar el proceso LiveView: se parsea de forma
-  # segura y ante fallo se informa con un mensaje claro y se recarga la agenda
-  # para refrescar botones obsoletos.
-  defp parse_patient_id(id_str) do
-    case Integer.parse(to_string(id_str)) do
-      {id, ""} when id > 0 -> id
-      _ -> nil
+  # A tab opened before access maintenance moved may still send these events.
+  def handle_event(event, _params, socket)
+      when event in [
+             "open_link_access",
+             "open_replace_access",
+             "cancel_access_action",
+             "submit_link_access",
+             "submit_replace_access"
+           ],
+      do: {:noreply, socket}
+
+  @impl true
+  def handle_info({:agenda_attendance_refresh, generation}, socket) do
+    if generation == socket.assigns.attendance_timer_generation do
+      {:noreply,
+       AgendaAttendance.refresh_timing(
+         socket,
+         socket.assigns.appointments,
+         connected?(socket)
+       )}
+    else
+      {:noreply, socket}
     end
   end
 
@@ -296,12 +235,21 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
     end
   end
 
-  defp load_history(socket) do
-    case Booking.list_appointment_history(socket.assigns.current_internal_session) do
-      {:ok, history} -> assign(socket, history: history, history_error: nil)
-      {:error, _reason} -> assign(socket, history: [], history_error: :unavailable)
-    end
+  defp cancellable?(appointment, now) do
+    to_string(appointment.status) in @lifecycle_statuses and
+      DateTime.compare(now, appointment.start_time) == :lt
   end
+
+  defp attendance_error_message(:attendance_not_allowed, "attended"),
+    do: "Solo podés marcar asistencia desde el inicio del turno confirmado."
+
+  defp attendance_error_message(:attendance_not_allowed, "no_show"),
+    do: "Solo podés marcar ausencia desde el fin del turno confirmado."
+
+  defp attendance_error_message(reason, _outcome), do: lifecycle_error_message(reason)
+
+  defp lifecycle_error_message(:cancellation_not_allowed),
+    do: "Solo podés cancelar un turno solicitado o confirmado antes de su inicio."
 
   defp lifecycle_error_message(:cancellation_reason_required),
     do: "Indicá un motivo para cancelar el turno."
@@ -318,43 +266,47 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
   defp lifecycle_error_message(:invalid_attendance_outcome),
     do: "El resultado de asistencia no es válido."
 
+  defp lifecycle_error_message(:attendance_not_allowed),
+    do:
+      "Todavía no podés registrar este resultado: la asistencia se habilita al inicio y la ausencia al finalizar el turno."
+
   defp lifecycle_error_message(_reason),
     do: "No se pudo actualizar el ciclo del turno."
 
   defp load_agenda(socket, date) do
     principal = socket.assigns.current_internal_session
+    socket = assign(socket, cancellation_now: DateTime.utc_now())
 
     case Booking.get_professional_agenda(principal, %{date: date}) do
       {:ok, %{appointments: appointments}} ->
-        appointments =
-          Enum.map(appointments, fn appointment ->
-            update_in(appointment, [:patient, :access_status], fn _ ->
-              PatientAccess.access_status(appointment.patient.email)
-            end)
-          end)
-
-        assign(socket,
+        socket
+        |> assign(
           date: date,
           appointments: appointments,
           error: nil,
           loading: false
         )
+        |> AgendaAttendance.refresh_timing(appointments, connected?(socket))
 
       {:error, :invalid_date} ->
-        assign(socket,
+        socket
+        |> assign(
           date: date,
           appointments: [],
           error: :invalid_date,
           loading: false
         )
+        |> AgendaAttendance.refresh_timing([], connected?(socket))
 
       {:error, _reason} ->
-        assign(socket,
+        socket
+        |> assign(
           date: date,
           appointments: [],
           error: :unavailable,
           loading: false
         )
+        |> AgendaAttendance.refresh_timing([], connected?(socket))
     end
   end
 
@@ -450,15 +402,6 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
           </div>
         </div>
 
-        <div
-          :if={@access_feedback}
-          id="professional-access-feedback"
-          role="status"
-          class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-800"
-        >
-          {@access_feedback}
-        </div>
-
         <!-- Estado de error -->
         <%= if @error do %>
           <div
@@ -497,6 +440,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
         <%= if is_nil(@error) and @appointments == [] do %>
           <div
             id="agenda-empty-state"
+            role="status"
             class="bg-white border border-stone-200 rounded-xl p-10 text-center space-y-3 shadow-sm"
           >
             <.icon name="hero-calendar" class="w-12 h-12 text-stone-400 mx-auto" />
@@ -520,19 +464,8 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
 
         <!-- Listado cronológico de turnos -->
         <%= if is_nil(@error) and @appointments != [] do %>
-          <% primary_appt_by_patient =
-            Enum.reduce(@appointments, %{}, fn a, acc ->
-              Map.put_new(acc, a.patient.id, a.id)
-            end) %>
           <div id="agenda-appointments-list" class="space-y-3" role="list">
             <%= for appt <- @appointments do %>
-              <% {status_label, status_classes} = status_badge(appt.status) %>
-              <% primary_patient_card? =
-                Map.get(primary_appt_by_patient, appt.patient.id) == appt.id %>
-              <% patient_dom_key =
-                if primary_patient_card?,
-                  do: to_string(appt.patient.id),
-                  else: "#{appt.patient.id}-#{appt.id}" %>
               <AgendaAppointmentCard.card id={"appointment-#{appt.id}"}>
                 <:appointment>
                   <div class="flex items-center gap-2.5">
@@ -542,9 +475,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                         @organization_timezone
                       )}
                     </span>
-                    <span class={"text-xs font-semibold px-2.5 py-0.5 rounded-full border " <> status_classes}>
-                      {status_label}
-                    </span>
+                    <AppointmentState.badge status={appt.status} />
                   </div>
 
                   <p class="text-xs sm:text-sm font-medium text-stone-700">
@@ -559,7 +490,7 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                     class="pt-2 flex flex-wrap items-center gap-2"
                   >
                     <button
-                      :if={to_string(appt.status) in @lifecycle_statuses}
+                      :if={cancellable?(appt, @cancellation_now)}
                       type="button"
                       id={"cancel-appointment-#{appt.id}"}
                       phx-click="open_cancellation"
@@ -568,33 +499,18 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                     >
                       Cancelar con motivo
                     </button>
-                    <button
-                      :if={to_string(appt.status) == "confirmed"}
-                      type="button"
-                      phx-click="record_attendance"
-                      phx-value-appointment_id={appt.id}
-                      phx-value-outcome="attended"
-                      class="rounded-md border border-emerald-300 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2"
-                    >
-                      Marcar asistencia
-                    </button>
-                    <button
-                      :if={to_string(appt.status) == "confirmed"}
-                      type="button"
-                      phx-click="record_attendance"
-                      phx-value-appointment_id={appt.id}
-                      phx-value-outcome="no_show"
-                      class="rounded-md border border-amber-300 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2"
-                    >
-                      Marcar ausencia
-                    </button>
+                    <AgendaAttendance.actions
+                      appointment={appt}
+                      timezone={@organization_timezone}
+                      now={@current_time}
+                    />
                     <OrigenWeb.AppointmentPaymentComponent.detail_button
                       id={"view-turn-#{appt.id}"}
                       appointment_id={appt.id}
                     />
                   </div>
 
-                  <%= if @cancellation_appointment_id == appt.id do %>
+                  <%= if @cancellation_appointment_id == appt.id and cancellable?(appt, @cancellation_now) do %>
                     <.form
                       for={%{}}
                       as={:cancellation}
@@ -649,174 +565,20 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                       {format_document_type(appt.patient.document_type)}: {appt.patient.document_number}
                     </div>
                   <% end %>
-
-                  <div :if={appt.patient.email} class="text-xs text-stone-500">
-                    Acceso: {appt.patient.email}
-                  </div>
-
-                  <% {access_label, access_classes} = access_badge(appt.patient.access_status) %>
-                  <div
-                    :if={appt.patient.access_status != :verified}
-                    id={"patient-access-status-#{patient_dom_key}"}
-                    class={"mt-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold " <> access_classes}
-                    role="status"
-                  >
-                    {access_label}
-                  </div>
-
-                  <div class="mt-2 flex flex-wrap justify-start sm:justify-end gap-2">
-                    <button
-                      :if={appt.patient.access_status == :unlinked}
-                      type="button"
-                      id={"btn-open-link-access-#{patient_dom_key}"}
-                      phx-click="open_link_access"
-                      phx-value-patient-id={appt.patient.id}
-                      class="rounded-md border border-[#0A3847] px-2.5 py-1 text-xs font-semibold text-[#0A3847] hover:bg-stone-50"
-                    >
-                      Vincular correo
-                    </button>
-                  </div>
-
-                  <%= if primary_patient_card? and to_string(@access_patient_id) == to_string(appt.patient.id) and @access_action do %>
-                    <section
-                      id={"patient-access-form-#{patient_dom_key}"}
-                      class="mt-3 border-t border-stone-200 pt-3 text-left sm:text-right"
-                    >
-                      <div
-                        :if={@access_error}
-                        id={"patient-access-error-#{patient_dom_key}"}
-                        role="alert"
-                        class="mb-2 text-xs font-medium text-rose-700"
-                      >
-                        {@access_error}
-                      </div>
-
-                      <.form
-                        for={%{}}
-                        as={:access}
-                        id={"patient-access-form-fields-#{patient_dom_key}"}
-                        phx-submit={
-                          if @access_action == :link,
-                            do: "submit_link_access",
-                            else: "submit_replace_access"
-                        }
-                        class="space-y-2"
-                      >
-                        <input type="hidden" name="access[patient_id]" value={appt.patient.id} />
-                        <input
-                          :if={@access_action == :link}
-                          type="email"
-                          name="access[email]"
-                          placeholder="paciente@ejemplo.com"
-                          required
-                          aria-label="Correo de acceso personal"
-                          class="w-full rounded-md border-stone-300 text-xs"
-                        />
-                        <input
-                          :if={@access_action == :replace}
-                          type="email"
-                          name="access[new_email]"
-                          placeholder="Nuevo correo personal"
-                          required
-                          aria-label="Nuevo correo de acceso personal"
-                          class="w-full rounded-md border-stone-300 text-xs"
-                        />
-                        <textarea
-                          :if={@access_action == :replace}
-                          name="access[reason]"
-                          placeholder="Motivo del reemplazo"
-                          required
-                          aria-label="Motivo del reemplazo"
-                          class="w-full rounded-md border-stone-300 text-xs"
-                          rows="2"
-                        ></textarea>
-                        <div class="flex justify-start sm:justify-end gap-2">
-                          <button
-                            type="button"
-                            phx-click="cancel_access_action"
-                            class="rounded-md px-2.5 py-1 text-xs text-stone-600 hover:bg-stone-100"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            type="submit"
-                            class="rounded-md bg-[#0A3847] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#12566B]"
-                          >
-                            {if @access_action == :link,
-                              do: "Vincular y enviar enlace",
-                              else: "Reemplazar y enviar enlace"}
-                          </button>
-                        </div>
-                      </.form>
-                    </section>
-                  <% end %>
                 </:patient>
               </AgendaAppointmentCard.card>
             <% end %>
           </div>
         <% end %>
 
-        <section id="professional-appointment-history" aria-labelledby="history-heading">
-          <div class="mb-3 flex items-center justify-between">
-            <div>
-              <h2 id="history-heading" class="text-lg font-semibold text-[#0A3847]">
-                Historial operativo
-              </h2>
-              <p class="mt-1 text-sm text-stone-600">
-                Consultá los estados y resultados de los turnos de tu propia agenda.
-              </p>
-            </div>
-            <span :if={is_nil(@history_error)} class="text-xs text-stone-500">
-              {length(@history)} registros
-            </span>
-          </div>
-
-          <div
-            :if={@history_error}
-            id="professional-history-error"
-            role="alert"
-            class="rounded-xl border border-red-200 bg-white p-6 text-sm text-red-800"
-          >
-            No se pudo cargar el historial operativo. Volvé a intentar más tarde.
-          </div>
-
-          <div
-            :if={is_nil(@history_error) and @history == []}
-            id="professional-history-empty"
-            class="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600"
-          >
-            Todavía no hay registros en el historial de tu agenda.
-          </div>
-
-          <div
-            :if={is_nil(@history_error) and @history != []}
-            id="professional-history-list"
-            class="space-y-3"
-          >
-            <div :for={appointment <- @history}>
-              <AppointmentLifecycle.history
-                appointment={appointment}
-                timezone={@organization_timezone}
-                professional_history={true}
-              >
-                <:actions>
-                  <OrigenWeb.AppointmentPaymentComponent.detail_button
-                    id={"history-view-turn-#{appointment.id}"}
-                    appointment_id={appointment.id}
-                  />
-                </:actions>
-              </AppointmentLifecycle.history>
-            </div>
-          </div>
-          <.live_component
-            :if={@selected_appointment}
-            module={OrigenWeb.AppointmentPaymentComponent}
-            id={"payment-#{@selected_appointment.id}"}
-            appointment={@selected_appointment}
-            principal={@current_internal_session}
-            timezone={@organization_timezone}
-          />
-        </section>
+        <.live_component
+          :if={@selected_appointment}
+          module={OrigenWeb.AppointmentPaymentComponent}
+          id={"payment-#{@selected_appointment.id}"}
+          appointment={@selected_appointment}
+          principal={@current_internal_session}
+          timezone={@organization_timezone}
+        />
       </div>
     </div>
     """
@@ -857,44 +619,6 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
       end
 
     "#{day_name}, #{d.day} de #{month_name} de #{d.year}"
-  end
-
-  defp access_badge(:unlinked), do: {"Sin acceso", "bg-stone-50 text-stone-700 border-stone-200"}
-
-  defp access_badge(:pending_verification),
-    do: {"Pendiente de verificación", "bg-amber-50 text-amber-700 border-amber-200"}
-
-  defp access_badge(:verified),
-    do: {"Acceso verificado", "bg-emerald-50 text-emerald-700 border-emerald-200"}
-
-  defp access_badge(_),
-    do: {"Estado de acceso desconocido", "bg-stone-50 text-stone-700 border-stone-200"}
-
-  defp access_error_message(:email_already_in_use),
-    do: "Este correo ya está registrado por otra cuenta de paciente."
-
-  defp access_error_message(:invalid_email), do: "El formato del correo es inválido."
-
-  defp access_error_message(:already_has_access_email),
-    do: "El paciente ya posee un correo de acceso vinculado."
-
-  defp access_error_message(:same_email), do: "El nuevo correo coincide con el correo actual."
-  defp access_error_message(:reason_required), do: "Indicá el motivo del reemplazo."
-  defp access_error_message(:patient_not_found), do: "No se encontró el paciente."
-  defp access_error_message(:unauthorized), do: "No tenés permiso para gestionar este acceso."
-  defp access_error_message(_), do: "No se pudo actualizar el correo de acceso."
-
-  defp status_badge(status) do
-    case to_string(status) do
-      "reserved" -> {"Reservado", "bg-sky-50 text-sky-700 border-sky-200"}
-      "confirmed" -> {"Confirmado", "bg-emerald-50 text-emerald-700 border-emerald-200"}
-      "attended" -> {"Atendido", "bg-stone-100 text-stone-700 border-stone-300"}
-      "expired" -> {"Vencido", "bg-stone-100 text-stone-700 border-stone-300"}
-      "cancelled" -> {"Cancelado", "bg-rose-50 text-rose-700 border-rose-200"}
-      "no_show" -> {"Ausente", "bg-amber-50 text-amber-700 border-amber-200"}
-      "requested" -> {"Solicitado", "bg-indigo-50 text-indigo-700 border-indigo-200"}
-      other -> {String.capitalize(other), "bg-stone-50 text-stone-700 border-stone-200"}
-    end
   end
 
   defp format_document_type(type) do

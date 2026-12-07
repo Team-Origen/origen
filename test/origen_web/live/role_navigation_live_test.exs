@@ -16,19 +16,33 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
         license_number: "PRIVATE-371"
       })
 
-    for {path, active} <- [
-          {"/profesional/agenda?date=2026-11-09", "agenda"},
-          {"/profesional/agenda/crear", "agenda"},
-          {"/profesional/solicitudes", "requests"},
-          {"/profesional/ajustes", "settings"},
-          {"/profesional/ajustes/perfil", "settings"}
+    for {path, active, page_title} <- [
+          {"/profesional/agenda?date=2026-11-09", "agenda", "Agenda Diaria"},
+          {"/profesional/agenda/historial", "history", "Historial operativo"},
+          {"/profesional/agenda/crear", "agenda", "Crear turno · Paciente"},
+          {"/profesional/pacientes", "patients", "Pacientes"},
+          {"/profesional/solicitudes", "requests", "Solicitudes"},
+          {"/profesional/ajustes", "settings", "Configuración"},
+          {"/profesional/ajustes/perfil", "settings", "Perfil profesional"}
         ] do
-      {:ok, view, _html} = live(conn, path)
+      {:ok, view, html} = live(conn, path)
+      assert_page_title(html, "#{page_title} · Origen - Gestión de turnos")
+
+      if path == "/profesional/agenda?date=2026-11-09" do
+        view
+        |> element("#btn-today-nav")
+        |> render_click()
+
+        assert_patch(view, "/profesional/agenda?date=#{Date.to_iso8601(Date.utc_today())}")
+        assert has_element?(view, "h1", page_title)
+      end
+
       assert_sticky_nav(view, "professional")
       assert has_element?(view, "#role-navigation a[href='/profesional/agenda']", "Agenda")
       assert has_element?(view, "#role-navigation a[href='/profesional/ajustes']", "Ajustes")
       assert has_element?(view, "#nav-#{active}[aria-current='page']")
       assert has_element?(view, "#nav-requests[href='/profesional/solicitudes']", "Solicitudes")
+      assert has_element?(view, "#nav-history[href='/profesional/agenda/historial']", "Historial")
 
       assert has_element?(
                view,
@@ -36,7 +50,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
                "Resumen económico"
              )
 
-      refute has_element?(view, "#nav-patients")
+      assert has_element?(view, "#nav-patients[href='/profesional/pacientes']", "Pacientes")
 
       assert has_element?(
                view,
@@ -67,12 +81,14 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
 
     for {path, active} <- [
           {"/secretaria/agenda", "agenda"},
+          {"/secretaria/agenda/historial", "history"},
           {"/secretaria/pacientes", "patients"}
         ] do
       {:ok, view, _html} = live(conn, path)
       assert_sticky_nav(view, "secretary")
       assert has_element?(view, "#nav-agenda[href='/secretaria/agenda']", "Agenda")
       assert has_element?(view, "#nav-patients[href='/secretaria/pacientes']", "Pacientes")
+      assert has_element?(view, "#nav-history[href='/secretaria/agenda/historial']", "Historial")
       assert has_element?(view, "#nav-#{active}[aria-current='page']")
 
       assert has_element?(
@@ -98,7 +114,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
     conn: conn
   } do
     conn = internal_conn(conn, "secretary")
-    assert {:error, {:redirect, %{to: "/"}}} = live(conn, "/administrador/cuentas")
+    assert get(conn, "/administrador/cuentas").status == 403
   end
 
   test "synthetic secretary identity is also denied on administrator accounts screen", %{
@@ -112,7 +128,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
         current_user: %{"id" => principal.account_id, "role" => "secretary"}
       })
 
-    assert {:error, {:redirect, %{to: "/"}}} = live(forged_conn, "/administrador/cuentas")
+    assert {:error, {:redirect, %{to: "/login"}}} = live(forged_conn, "/administrador/cuentas")
   end
 
   test "administrator navigation only links to accounts and preserves its form", %{conn: conn} do
@@ -155,13 +171,13 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
 
     for {path, active} <- [
           {"/paciente/turnos", "turns"},
-          {"/paciente/turnos/reservar", "book"},
+          {"/paciente/turnos/crear", "turns"},
           {"/paciente/telefono/verificar", nil}
         ] do
       {:ok, view, _html} = live(conn, path)
       assert_sticky_nav(view, "patient")
       assert has_element?(view, "#nav-turns[href='/paciente/turnos']", "Mis turnos")
-      assert has_element?(view, "#nav-book[href='/paciente/turnos/reservar']", "Reservar turno")
+      refute has_element?(view, "#nav-book")
 
       if active do
         assert has_element?(view, "#nav-#{active}[aria-current='page']")
@@ -206,19 +222,25 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
     assert redirected_to(logged_out) == "/login"
     assert get_session(logged_out, :internal_session_token) == nil
     assert {:error, :unauthenticated} = Sessions.fetch_session(token)
-    assert response(get(recycle(logged_out), "/profesional/agenda"), 401)
+    assert response(get(recycle(logged_out), "/profesional/agenda"), 302)
 
     stale_conn = build_conn() |> init_test_session(%{internal_session_token: token})
-    assert response(get(stale_conn, "/profesional/ajustes"), 401)
+    assert response(get(stale_conn, "/profesional/ajustes"), 302)
   end
 
   test "unauthenticated navigation remains inaccessible", %{conn: conn} do
-    assert response(get(conn, "/profesional/agenda"), 401)
-    assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), "/secretaria/pacientes")
-    assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), "/administrador/cuentas")
+    assert response(get(conn, "/profesional/agenda"), 302)
+    assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), "/secretaria/pacientes")
+    assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), "/administrador/cuentas")
 
     assert {:error, {:redirect, %{to: "/paciente/acceso"}}} =
-             live(build_conn(), "/paciente/turnos/reservar")
+             live(build_conn(), "/paciente/turnos/crear")
+  end
+
+  defp assert_page_title(html, expected) do
+    document = LazyHTML.from_document(html)
+    assert LazyHTML.query(document, "title") |> LazyHTML.text() |> String.trim() == expected
+    refute html =~ "Phoenix Framework"
   end
 
   defp assert_sticky_nav(view, role) do

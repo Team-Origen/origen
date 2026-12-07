@@ -31,11 +31,22 @@ defmodule Origen.Booking.EconomicSummaryTest do
     assert {:ok, _} = Booking.record_payment(professional, paid_cancelled.id, :cash)
 
     assert {:ok, _} =
-             Booking.cancel_appointment(professional, paid_cancelled.id, reason: "Cambio")
+             Booking.cancel_appointment(professional, paid_cancelled.id,
+               reason: "Cambio",
+               now: DateTime.add(paid_cancelled.start_time, -1, :second)
+             )
 
     assert {:ok, _} = Booking.record_payment(professional, paid_no_show.id, :transfer)
-    assert {:ok, _} = Booking.record_attendance(professional, paid_no_show.id, :no_show)
-    assert {:ok, _} = Booking.record_attendance(professional, pending_attended.id, :attended)
+
+    assert {:ok, _} =
+             Booking.record_attendance(professional, paid_no_show.id, :no_show,
+               now: paid_no_show.end_time
+             )
+
+    assert {:ok, _} =
+             Booking.record_attendance(professional, pending_attended.id, :attended,
+               now: pending_attended.start_time
+             )
 
     assert {:ok, summary} = Booking.economic_summary(professional, f.professional_id, @month)
     assert Decimal.equal?(summary.paid, Decimal.new("25000"))
@@ -44,6 +55,48 @@ defmodule Origen.Booking.EconomicSummaryTest do
     assert summary.professional == %{id: f.professional_id}
     assert summary.period.from == ~D[2026-11-01]
     assert summary.period.to == ~D[2026-11-30]
+
+    for {status, paid, pending} <- [
+          {"confirmed", "10000", "6000"},
+          {"attended", "0", "4000"},
+          {"cancelled", "8000", "0"},
+          {"no_show", "7000", "0"}
+        ] do
+      assert {:ok, selected} =
+               Booking.economic_summary(professional, f.professional_id, @month, status)
+
+      assert Decimal.equal?(selected.paid, Decimal.new(paid))
+      assert Decimal.equal?(selected.pending, Decimal.new(pending))
+      assert Decimal.equal?(selected.total, Decimal.add(selected.paid, selected.pending))
+    end
+  end
+
+  test "single status intersects paid and pending while All preserves the original summary", %{
+    fixture: f
+  } do
+    professional = Fixtures.professional_principal(f)
+    cancelled = appointment!(f, ~D[2026-11-05], 9, "confirmed", "8000")
+    appointment!(f, ~D[2026-11-06], 9, "confirmed", "6000")
+    assert {:ok, _} = Booking.record_payment(professional, cancelled.id, :cash)
+
+    assert {:ok, _} =
+             Booking.cancel_appointment(professional, cancelled.id,
+               reason: "Cambio",
+               now: DateTime.add(cancelled.start_time, -1, :second)
+             )
+
+    before = observable_state(professional, cancelled.id)
+    assert {:ok, all} = Booking.economic_summary(professional, f.professional_id, @month)
+    assert {:ok, ^all} = Booking.economic_summary(professional, f.professional_id, @month, nil)
+
+    assert {:ok, selected} =
+             Booking.economic_summary(professional, f.professional_id, @month, "cancelled")
+
+    assert Decimal.equal?(selected.paid, Decimal.new("8000"))
+    assert Decimal.equal?(selected.pending, Decimal.new("0"))
+    assert Decimal.equal?(selected.total, Decimal.new("8000"))
+    assert Decimal.equal?(all.total, Decimal.new("14000"))
+    assert observable_state(professional, cancelled.id) == before
   end
 
   test "excludes every unpaid operational state outside confirmed and attended", %{fixture: f} do
@@ -57,10 +110,17 @@ defmodule Origen.Booking.EconomicSummaryTest do
           {~D[2026-11-13], "no_show"}
         ] do
       appointment!(f, date, 9, status, "9000")
+
+      assert {:ok, selected} =
+               Booking.economic_summary(professional, f.professional_id, @range, status)
+
+      assert zero_summary?(selected)
     end
 
     rejected = appointment!(f, ~D[2026-11-14], 9, "requested", "9000")
-    assert {:ok, %{status: "cancelled"}} = Booking.reject_request(f.professional_id, rejected.id)
+
+    assert {:ok, %{status: "cancelled"}} =
+             Booking.reject_request(f.professional_id, rejected.id, now: ~U[2026-11-14 08:00:00Z])
 
     assert {:ok, summary} = Booking.economic_summary(professional, f.professional_id, @range)
     assert zero_summary?(summary)
@@ -203,9 +263,15 @@ defmodule Origen.Booking.EconomicSummaryTest do
 
       if transition == :cancelled do
         assert {:ok, _} =
-                 Booking.cancel_appointment(professional, appointment.id, reason: "Cambio")
+                 Booking.cancel_appointment(professional, appointment.id,
+                   reason: "Cambio",
+                   now: DateTime.add(appointment.start_time, -1, :second)
+                 )
       else
-        assert {:ok, _} = Booking.record_attendance(professional, appointment.id, :no_show)
+        assert {:ok, _} =
+                 Booking.record_attendance(professional, appointment.id, :no_show,
+                   now: appointment.end_time
+                 )
       end
 
       assert {:ok, paid} = Booking.economic_summary(professional, f.professional_id, @month)
@@ -366,6 +432,99 @@ defmodule Origen.Booking.EconomicSummaryTest do
              })
 
     assert observable_state(professional, appointment.id) == before
+  end
+
+  test "status rejects malformed selections without writes or widening to All", %{fixture: f} do
+    professional = Fixtures.professional_principal(f)
+    appointment = appointment!(f, ~D[2026-11-05], 9, "confirmed", "6000")
+    before = observable_state(professional, appointment.id)
+
+    for invalid <- [
+          "",
+          "all",
+          "paid",
+          "CONFIRMED",
+          "unknown",
+          :confirmed,
+          [],
+          ["confirmed", "attended"],
+          %{},
+          1,
+          false
+        ] do
+      assert {:error, :invalid_appointment_status} =
+               Booking.economic_summary(professional, f.professional_id, @month, invalid)
+    end
+
+    assert observable_state(professional, appointment.id) == before
+    assert {:ok, all} = Booking.economic_summary(professional, f.professional_id, @month, nil)
+    assert Decimal.equal?(all.total, Decimal.new("6000"))
+  end
+
+  test "status retains professional, session and period boundaries", %{fixture: f} do
+    professional = Fixtures.professional_principal(f)
+    secretary = Fixtures.secretary_principal(f)
+    appointment!(f, ~D[2026-11-01], 0, "confirmed", "2000")
+    appointment!(f, ~D[2026-11-30], 23, "confirmed", "3000")
+    appointment!(f, ~D[2026-10-31], 23, "confirmed", "4000")
+    appointment!(f, ~D[2026-12-01], 0, "confirmed", "8000")
+
+    Fixtures.appointment!(f,
+      professional_account_id: f.other_professional_id,
+      patient_profile_id: f.other_patient_id,
+      start_time: ~U[2026-11-05 10:00:00Z],
+      status: "confirmed"
+    )
+
+    for period <- [@month, @range] do
+      assert {:ok, own} =
+               Booking.economic_summary(professional, f.professional_id, period, "confirmed")
+
+      assert Decimal.equal?(own.total, Decimal.new("5000"))
+
+      assert {:ok, other} =
+               Booking.economic_summary(secretary, f.other_professional_id, period, "confirmed")
+
+      assert Decimal.equal?(other.total, Decimal.new("100"))
+
+      assert {:error, :unauthorized} =
+               Booking.economic_summary(
+                 professional,
+                 f.other_professional_id,
+                 period,
+                 "confirmed"
+               )
+    end
+
+    for id <- [nil, "1", 999_999] do
+      assert {:error, :invalid_professional_selection} =
+               Booking.economic_summary(secretary, id, @month, "confirmed")
+    end
+
+    assert {:error, :unauthorized} =
+             Booking.economic_summary(
+               Fixtures.admin_principal(f),
+               f.professional_id,
+               @month,
+               "confirmed"
+             )
+
+    assert {:error, :range_reversed} =
+             Booking.economic_summary(
+               professional,
+               f.professional_id,
+               %{"mode" => "range", "from" => "2026-11-20", "to" => "2026-11-19"},
+               "confirmed"
+             )
+
+    assert {:ok, empty} =
+             Booking.economic_summary(professional, f.professional_id, @month, "reserved")
+
+    assert zero_summary?(empty)
+    assert :ok = Sessions.terminate_session(professional.token)
+
+    assert {:error, :unauthorized} =
+             Booking.economic_summary(professional, f.professional_id, @month, "confirmed")
   end
 
   defp appointment!(fixture, date, hour, status, price) do

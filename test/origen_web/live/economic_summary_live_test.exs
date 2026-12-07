@@ -38,7 +38,7 @@ defmodule OrigenWeb.EconomicSummaryLiveTest do
     refute html =~ "demo-a"
     refute html =~ "Datos ficticios"
     refute has_element?(view, "#attended-unpaid")
-    refute html =~ "Paciente"
+    refute has_element?(view, "#economic-summary", "Paciente")
     assert appointment.id > 0
   end
 
@@ -84,6 +84,105 @@ defmodule OrigenWeb.EconomicSummaryLiveTest do
 
     refute has_element?(view, "#summary-total", "9.000,00")
     assert has_element?(view, "#summary-error[role='alert']")
+  end
+
+  test "status choices include every persisted state and zero amounts do not imply no turns", %{
+    conn: conn,
+    fixture: fixture
+  } do
+    professional = Fixtures.professional_principal(fixture)
+    appointment!(fixture, professional, today(), "0")
+
+    {:ok, view, _} =
+      live(internal_conn(conn, professional.token), "/profesional/resumen-economico")
+
+    for {value, label} <- [
+          {"", "Todos"},
+          {"requested", "Solicitado"},
+          {"reserved", "Reservado"},
+          {"confirmed", "Confirmado"},
+          {"expired", "Vencido"},
+          {"attended", "Asistido"},
+          {"cancelled", "Cancelado"},
+          {"no_show", "Ausente"}
+        ] do
+      assert has_element?(view, "#appointment-status option[value='#{value}']", label)
+      status(view, value)
+      assert has_element?(view, "#status-context", label)
+
+      for card <- ~w(paid pending total) do
+        assert has_element?(view, "#summary-#{card}", "ARS 0,00")
+      end
+
+      assert has_element?(view, "#empty-summary", "No hay importes elegibles")
+      refute has_element?(view, "#empty-summary", "No hay turnos")
+    end
+  end
+
+  test "tampered statuses preserve the last valid filter and amounts", %{
+    conn: conn,
+    fixture: fixture
+  } do
+    professional = Fixtures.professional_principal(fixture)
+    appointment!(fixture, professional, today(), "9000")
+
+    {:ok, view, _} =
+      live(internal_conn(conn, professional.token), "/profesional/resumen-economico")
+
+    status(view, "cancelled")
+
+    for payload <- [
+          %{"appointment_status" => "bogus"},
+          %{"appointment_status" => ["confirmed", "cancelled"]},
+          %{"appointment_status" => nil},
+          %{}
+        ] do
+      render_hook(view, "status", payload)
+      assert has_element?(view, "#status-error[role='alert']")
+      assert has_element?(view, "#appointment-status option[value='cancelled'][selected]")
+      assert has_element?(view, "#status-context", "Cancelado")
+      assert has_element?(view, "#summary-total", "ARS 0,00")
+    end
+
+    status(view, "")
+    refute has_element?(view, "#status-error")
+    assert has_element?(view, "#summary-total", "9.000,00")
+  end
+
+  test "incomplete or reversed range never relabels previous amounts with a new status", %{
+    conn: conn,
+    fixture: fixture
+  } do
+    professional = Fixtures.professional_principal(fixture)
+    appointment!(fixture, professional, ~D[2026-11-01], "10000")
+
+    {:ok, view, _} =
+      live(internal_conn(conn, professional.token), "/profesional/resumen-economico")
+
+    month(view, "2026-11")
+    status(view, "confirmed")
+
+    for {from, to} <- [{"", "2026-11-01"}, {"2026-11-30", "2026-11-01"}] do
+      view
+      |> form("#period-form", period: %{mode: "range", from: from, to: to})
+      |> render_change()
+
+      status(view, "cancelled")
+      assert has_element?(view, "#period-error")
+      assert has_element?(view, "#status-context", "Confirmado")
+      assert has_element?(view, "#period-context", "01/11/2026 al 30/11/2026")
+      assert has_element?(view, "#summary-total", "10.000,00")
+    end
+
+    range(view, "2026-11-01", "2026-11-01")
+    assert has_element?(view, "#status-context", "Cancelado")
+    assert has_element?(view, "#summary-total", "ARS 0,00")
+    status(view, "")
+    assert has_element?(view, "#summary-total", "10.000,00")
+  end
+
+  defp status(view, value) do
+    view |> form("#status-form", appointment_status: value) |> render_change()
   end
 
   defp appointment!(fixture, principal, date, price) do

@@ -47,13 +47,6 @@ config :origen,
        :bootstrap_admin_enabled,
        config_env() != :prod and System.get_env("ORIGEN_BOOTSTRAP_ADMIN_ENABLED") == "true"
 
-# Academic demo mode (see Origen.AcademicDemo): internal staff sign in and activate
-# with email and password only, without TOTP. This is a deliberate security gap for
-# a demo with fictitious data; only the Render demo instance sets the variable.
-config :origen,
-       :academic_demo_password_only,
-       System.get_env("ORIGEN_ACADEMIC_DEMO_PASSWORD_ONLY") == "true"
-
 # Delivery requires an explicitly validated staging capability map. Runtime
 # configuration remains disabled until a later provider integration supplies it.
 config :origen, :bootstrap_admin_delivery, %{enabled: false}
@@ -199,4 +192,61 @@ if config_env() == :prod do
   #     config :swoosh, :api_client, Swoosh.ApiClient.Req
   #
   # See https://swoosh.hexdocs.pm/Swoosh.html#module-installation for details.
+end
+
+# Patient-only delivery; the shared staff mailer remains independent.
+if config_env() == :prod do
+  # Patient access uses Gmail API/OAuth over HTTPS; other mailers remain unchanged.
+  # Missing credentials, sender or public hostname prevent a misconfigured boot.
+  # See docs/deployment/PATIENT_EMAIL.md before deploying this revision.
+  required = fn name ->
+    value = System.get_env(name)
+
+    if is_nil(value) or String.trim(value) == "" do
+      raise "#{name} is required for patient email delivery"
+    end
+
+    String.trim(value)
+  end
+
+  public_domain? = fn value ->
+    is_binary(value) and
+      Regex.match?(~r/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/i, value) and
+      not Regex.match?(
+        ~r/(\A|\.)(localhost|local|test|invalid|example|example\.(com|org|net))\z/i,
+        value
+      )
+  end
+
+  host = System.get_env("PHX_HOST") || System.get_env("RENDER_EXTERNAL_HOSTNAME")
+
+  unless public_domain?.(host) do
+    raise "PHX_HOST or RENDER_EXTERNAL_HOSTNAME must be a public hostname for patient email delivery"
+  end
+
+  client_id = required.("ORIGEN_PATIENT_GMAIL_CLIENT_ID")
+  client_secret = required.("ORIGEN_PATIENT_GMAIL_CLIENT_SECRET")
+  refresh_token = required.("ORIGEN_PATIENT_GMAIL_REFRESH_TOKEN")
+  sender = required.("ORIGEN_PATIENT_EMAIL_FROM")
+
+  valid_sender? =
+    case String.split(sender, "@") do
+      [local, domain] ->
+        Regex.match?(~r/\A[a-zA-Z0-9_.+-]+\z/, local) and public_domain?.(domain)
+
+      _ ->
+        false
+    end
+
+  unless valid_sender? do
+    raise "ORIGEN_PATIENT_EMAIL_FROM must be a valid non-placeholder sender"
+  end
+
+  config :origen, Origen.PatientAccess.Mailer,
+    adapter: Origen.PatientAccess.GmailAdapter,
+    client_id: client_id,
+    client_secret: client_secret,
+    refresh_token: refresh_token
+
+  config :origen, :patient_access_email, from: sender
 end

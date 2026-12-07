@@ -54,6 +54,63 @@ defmodule OrigenWeb.EconomicSummaryIntegrationTest do
     assert has_element?(view, "#selected-professional-name", "Lucía Sosa")
     assert has_element?(view, "#summary-total", "20.000,00")
     refute has_element?(view, "#summary-total", "30.000,00")
+
+    status(view, "cancelled")
+    assert has_element?(view, "#empty-summary", "No hay importes elegibles")
+    select_professional(view, fixture.professional_id)
+    assert has_element?(view, "#status-context", "Cancelado")
+    assert has_element?(view, "#summary-total", "ARS 0,00")
+    status(view, "")
+    assert has_element?(view, "#summary-total", "10.000,00")
+    assert has_element?(view, "#period-context", "01/11/2026 al 30/11/2026")
+
+    view |> element("#professional-profile-button") |> render_click()
+    view |> element("#professional-option-clear") |> render_click()
+    status(view, "confirmed")
+    refute has_element?(view, "#summary-total")
+    select_professional(view, fixture.other_professional_id)
+    assert has_element?(view, "#status-context", "Confirmado")
+    assert has_element?(view, "#summary-total", "20.000,00")
+  end
+
+  test "status selection filters all cards and resets without changing the period", %{
+    conn: conn,
+    fixture: fixture
+  } do
+    professional = Fixtures.professional_principal(fixture)
+    month_start = Date.utc_today() |> Date.add(50) |> Date.beginning_of_month()
+    month_end = Date.end_of_month(month_start)
+    appointment!(fixture, professional, Date.add(month_start, 9), "10000")
+    paid = appointment!(fixture, professional, Date.add(month_start, 10), "6000")
+    assert {:ok, _} = Booking.record_payment(professional, paid.id, :cash)
+    assert {:ok, _} = Booking.cancel_appointment(professional, paid.id, "Cancelación")
+
+    {:ok, view, _} =
+      live(internal_conn(conn, professional.token), "/profesional/resumen-economico")
+
+    month(view, Calendar.strftime(month_start, "%Y-%m"))
+    assert has_element?(view, "#appointment-status option[value=''][selected]", "Todos")
+    assert has_element?(view, "#summary-total", "16.000,00")
+
+    status(view, "cancelled")
+    assert has_element?(view, "#summary-paid", "6.000,00")
+    assert has_element?(view, "#summary-pending", "ARS 0,00")
+    assert has_element?(view, "#summary-total", "6.000,00")
+    assert has_element?(view, "#status-context", "Cancelado")
+
+    status(view, "confirmed")
+    assert has_element?(view, "#summary-paid", "ARS 0,00")
+    assert has_element?(view, "#summary-pending", "10.000,00")
+    assert has_element?(view, "#summary-total", "10.000,00")
+
+    status(view, "")
+    assert has_element?(view, "#summary-total", "16.000,00")
+
+    assert has_element?(
+             view,
+             "#period-context",
+             "#{Calendar.strftime(month_start, "%d/%m/%Y")} al #{Calendar.strftime(month_end, "%d/%m/%Y")}"
+           )
   end
 
   test "late payment updates the original appointment period through the public LiveView flow", %{
@@ -134,6 +191,10 @@ defmodule OrigenWeb.EconomicSummaryIntegrationTest do
   defp select_professional(view, id) do
     view |> element("#professional-profile-button") |> render_click()
     view |> element("#professional-option-#{id}") |> render_click()
+  end
+
+  defp status(view, value) do
+    view |> form("#status-form", appointment_status: value) |> render_change()
   end
 
   defp month(view, value) do

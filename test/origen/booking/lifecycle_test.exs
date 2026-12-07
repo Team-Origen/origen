@@ -101,15 +101,15 @@ defmodule Origen.Booking.LifecycleTest do
              Booking.cancel_appointment(Fixtures.patient_principal(f), appointment.id, now: @now)
   end
 
-  test "professional cancels own agenda with visible origin and reason at or after start", %{
+  test "professional cancels own agenda before start with visible origin and trimmed reason", %{
     fixture: f
   } do
     appointment =
-      Fixtures.appointment!(f, start_time: ~U[2026-12-01 09:00:00Z], status: "confirmed")
+      Fixtures.appointment!(f, start_time: ~U[2026-12-01 11:00:00Z], status: "confirmed")
 
     assert {:ok, result} =
              Booking.cancel_appointment(Fixtures.professional_principal(f), appointment.id,
-               reason: "Guardia reprogramada",
+               reason: "  Guardia reprogramada  ",
                now: @now
              )
 
@@ -182,6 +182,114 @@ defmodule Origen.Booking.LifecycleTest do
                reason: "No",
                now: @now
              )
+  end
+
+  for role <- [:patient, :professional, :secretary],
+      status <- ["requested", "confirmed"],
+      {boundary, now} <- [
+        {:before, ~U[2026-12-01 09:59:59Z]},
+        {:at, ~U[2026-12-01 10:00:00Z]},
+        {:after, ~U[2026-12-01 10:00:01Z]}
+      ] do
+    test "#{role} cancellation of #{status} #{boundary} persisted start", %{fixture: f} do
+      appointment = Fixtures.appointment!(f, start_time: @now, status: unquote(status))
+      principal = apply(Fixtures, unquote(:"#{role}_principal"), [f])
+      before = cancellation_snapshot(f, appointment.id)
+
+      result =
+        Booking.cancel_appointment(principal, appointment.id,
+          reason: "Cambio operativo",
+          now: unquote(Macro.escape(now))
+        )
+
+      if unquote(boundary) == :before do
+        assert {:ok, %{status: "cancelled"}} = result
+        assert Repo.get!(Appointment, appointment.id).status == "cancelled"
+        assert length(Fixtures.audit_events_for(appointment.id)) == 1
+      else
+        assert cancellation_snapshot(f, appointment.id) == before
+        assert {:error, _} = result
+      end
+    end
+  end
+
+  test "rejected pending actions do not expire requests; separate expiry is idempotent", %{
+    fixture: f
+  } do
+    appointment = Fixtures.appointment!(f, start_time: @now)
+    principal = Fixtures.patient_principal(f)
+    before = cancellation_snapshot(f, appointment.id)
+    result = Booking.cancel_appointment(principal, appointment.id, now: @now)
+    assert cancellation_snapshot(f, appointment.id) == before
+    assert {:error, _} = result
+
+    result =
+      Booking.record_attendance(Fixtures.professional_principal(f), appointment.id, :no_show,
+        now: @now
+      )
+
+    assert cancellation_snapshot(f, appointment.id) == before
+    assert {:error, _} = result
+
+    Booking.expire_due_requested(now: @now)
+    assert Repo.get!(Appointment, appointment.id).status == "expired"
+    expired = cancellation_snapshot(f, appointment.id)
+    Booking.expire_due_requested(now: @now)
+    assert cancellation_snapshot(f, appointment.id) == expired
+  end
+
+  test "Buenos Aires late evening cancellation is allowed even on the next UTC date", %{
+    fixture: f
+  } do
+    # December 1 23:30 Buenos Aires is December 2 02:30 UTC.
+    appointment =
+      Fixtures.appointment!(f,
+        start_time: ~U[2026-12-02 02:30:00Z],
+        duration_minutes: 45,
+        status: "confirmed"
+      )
+
+    now = DateTime.shift_zone!(~U[2026-12-02 02:29:00Z], "America/Argentina/Buenos_Aires")
+    assert DateTime.to_date(now) == ~D[2026-12-01]
+
+    assert {:ok, %{status: "cancelled"}} =
+             Booking.cancel_appointment(
+               Fixtures.secretary_principal(f),
+               appointment.id,
+               reason: "Cambio",
+               now: now
+             )
+  end
+
+  test "external map clocks cannot permit late staff cancellation", %{fixture: f} do
+    appointment =
+      Fixtures.appointment!(f,
+        start_time: DateTime.add(DateTime.utc_now(), -3600, :second),
+        status: "confirmed"
+      )
+
+    before = cancellation_snapshot(f, appointment.id)
+
+    for principal <- [Fixtures.professional_principal(f), Fixtures.secretary_principal(f)],
+        key <- [:now, "now"] do
+      assert {:error, :cancellation_not_allowed} =
+               Booking.cancel_appointment(
+                 principal,
+                 appointment.id,
+                 Map.put(
+                   %{reason: "Cambio"},
+                   key,
+                   DateTime.add(appointment.start_time, -1, :second)
+                 )
+               )
+
+      assert cancellation_snapshot(f, appointment.id) == before
+    end
+  end
+
+  defp cancellation_snapshot(f, id) do
+    {:ok, history} = Booking.list_appointment_history(Fixtures.patient_principal(f))
+    {Repo.get!(Appointment, id), history, Fixtures.audit_events_for(id)}
   end
 
   defp free_slot(f, start_time, patient_id) do

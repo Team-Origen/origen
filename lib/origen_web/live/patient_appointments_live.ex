@@ -3,6 +3,7 @@ defmodule OrigenWeb.PatientAppointmentsLive do
 
   alias Origen.Appointments.Calendar, as: AppointmentCalendar
   alias Origen.Booking
+  alias OrigenWeb.Components.AppointmentState
 
   @cancellable_statuses ~w(requested confirmed)
 
@@ -40,7 +41,10 @@ defmodule OrigenWeb.PatientAppointmentsLive do
              |> load_history()}
 
           {:error, reason} ->
-            {:noreply, assign(socket, feedback: {:error, cancellation_error(reason)})}
+            {:noreply,
+             socket
+             |> assign(feedback: {:error, cancellation_error(reason)})
+             |> load_history()}
         end
 
       :error ->
@@ -123,24 +127,6 @@ defmodule OrigenWeb.PatientAppointmentsLive do
       DateTime.compare(appointment.start_time, now) == :gt
   end
 
-  defp status_label("requested"), do: "Pendiente de aprobación"
-  defp status_label("confirmed"), do: "Confirmado"
-  defp status_label("expired"), do: "Vencido"
-  defp status_label("cancelled"), do: "Cancelado"
-  defp status_label("attended"), do: "Asistió"
-  defp status_label("no_show"), do: "No asistió"
-  defp status_label(_status), do: "Estado no disponible"
-
-  defp status_class("confirmed"), do: "bg-emerald-100 text-emerald-800"
-  defp status_class("requested"), do: "bg-amber-100 text-amber-800"
-  defp status_class("expired"), do: "bg-stone-200 text-stone-700"
-  defp status_class("cancelled"), do: "bg-red-100 text-red-800"
-
-  defp status_class(status) when status in ["attended", "no_show"],
-    do: "bg-blue-100 text-blue-800"
-
-  defp status_class(_status), do: "bg-stone-100 text-stone-700"
-
   defp cancellation_origin_label("professional"), do: "Profesional"
   defp cancellation_origin_label("secretary"), do: "Secretaría"
   defp cancellation_origin_label("patient"), do: "Paciente"
@@ -162,18 +148,26 @@ defmodule OrigenWeb.PatientAppointmentsLive do
       patient_profile={@current_patient_profile}
     />
 
-    <div class="min-h-screen bg-[#F6F6F4] font-inter">
+    <div class="min-h-screen bg-white font-inter">
       <main class="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <header class="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-wider text-[#35545A]">Paciente</p>
-          <h1 class="mt-1 text-2xl font-bold text-[#0A3847]">Mis turnos</h1>
+          <p class="text-xs font-semibold uppercase tracking-wider text-secondary-700">Paciente</p>
+          <h1 class="mt-1 text-2xl font-bold text-primary-700">Mis turnos</h1>
           <p class="mt-2 text-sm text-stone-600">
             Consultá tus turnos actuales y el historial de solicitudes, cancelaciones y resultados.
           </p>
+          <.link
+            id="create-patient-appointment"
+            navigate={~p"/paciente/turnos/crear"}
+            class="mt-4 inline-flex rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-secondary-700"
+          >
+            Crear turno
+          </.link>
         </header>
 
         <div
           :if={@feedback}
+          id="patient-appointments-feedback"
           role={if elem(@feedback, 0) == :ok, do: "status", else: "alert"}
           class={
             if elem(@feedback, 0) == :ok,
@@ -203,12 +197,6 @@ defmodule OrigenWeb.PatientAppointmentsLive do
           <p class="mx-auto mt-1 max-w-md text-sm text-stone-600">
             Cuando reserves un turno o recibas una actualización, va a aparecer acá.
           </p>
-          <.link
-            navigate={~p"/paciente/turnos/reservar"}
-            class="mt-5 inline-flex rounded-lg bg-[#0A3847] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#35545A]"
-          >
-            Reservar un turno
-          </.link>
         </section>
 
         <section
@@ -216,10 +204,14 @@ defmodule OrigenWeb.PatientAppointmentsLive do
           aria-labelledby="appointments-heading"
         >
           <div class="mb-3 flex items-center justify-between">
-            <h2 id="appointments-heading" class="text-lg font-semibold text-[#0A3847]">
+            <h2 id="appointments-heading" class="text-lg font-semibold text-primary-700">
               Historial de turnos
             </h2>
-            <span class="text-xs text-stone-500">{length(@appointments)} registros</span>
+            <span class="text-xs text-stone-500">
+              {length(@appointments)} {if length(@appointments) == 1,
+                do: "registro",
+                else: "registros"}
+            </span>
           </div>
 
           <div id="patient-appointments-list" class="space-y-4">
@@ -243,9 +235,7 @@ defmodule OrigenWeb.PatientAppointmentsLive do
                   </p>
                 </div>
 
-                <span class={"inline-flex w-fit rounded-full px-3 py-1 text-xs font-semibold #{status_class(appointment.status)}"}>
-                  {status_label(appointment.status)}
-                </span>
+                <AppointmentState.badge status={appointment.status} />
               </div>
 
               <div class="mt-4 grid gap-3 border-t border-stone-100 pt-4 text-sm sm:grid-cols-2">
@@ -257,9 +247,10 @@ defmodule OrigenWeb.PatientAppointmentsLive do
                   </p>
                   <p>
                     <span class="block text-xs font-semibold uppercase tracking-wide text-stone-500">Estado de pago</span>
-                    <span id={"patient-payment-state-#{appointment.id}"} class="text-stone-800">
-                      {if payment.payment_status == "paid", do: "Pagado", else: "Pendiente"}
-                    </span>
+                    <AppointmentState.payment_badge
+                      id={"patient-payment-state-#{appointment.id}"}
+                      status={payment.payment_status}
+                    />
                   </p>
                 <% else %>
                   <p class="text-stone-600">Precio y estado de pago no disponibles.</p>

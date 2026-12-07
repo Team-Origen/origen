@@ -24,17 +24,27 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
   test "requires an active secretary session and rejects other internal roles", %{
     fixture: fixture
   } do
-    assert {:error, {:redirect, %{to: "/"}}} = live(build_conn(), @path)
+    assert {:error, {:redirect, %{to: "/login"}}} = live(build_conn(), @path)
 
     for role <- [:professional, :administrator] do
       principal = principal_for(fixture, role)
       conn = internal_conn(principal.token)
-      assert {:error, {:redirect, %{to: "/"}}} = live(conn, @path)
+      assert get(conn, @path).status == 403
     end
 
     secretary = Fixtures.secretary_principal(fixture)
     Sessions.terminate_session(secretary.token)
-    assert {:error, {:redirect, %{to: "/"}}} = live(internal_conn(secretary.token), @path)
+    assert {:error, {:redirect, %{to: "/login"}}} = live(internal_conn(secretary.token), @path)
+  end
+
+  test "announces an empty agenda as a status", %{conn: conn} do
+    {:ok, view, _html} = live(conn, @path)
+
+    assert has_element?(
+             view,
+             "#secretary-agenda-empty[role='status']",
+             "No hay turnos para esta fecha."
+           )
   end
 
   test "renders all operational states and does not expose request resolution", %{
@@ -58,7 +68,8 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       )
     end
 
-    {:ok, view, html} = live(conn, @path)
+    {:ok, view, agenda_html} = live(conn, @path)
+    {:ok, _history_view, history_html} = live(conn, "/secretaria/agenda/historial")
 
     for label <- [
           "Pendiente de aprobación",
@@ -68,11 +79,11 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
           "Asistió",
           "No asistió"
         ] do
-      assert html =~ label
+      assert history_html =~ label
     end
 
-    refute html =~ "Aceptar solicitud"
-    refute html =~ "Rechazar solicitud"
+    refute agenda_html =~ "Aceptar solicitud"
+    refute agenda_html =~ "Rechazar solicitud"
     assert has_element?(view, "#role-navigation[data-role='secretary']")
 
     assert has_element?(
@@ -87,8 +98,8 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     assert has_element?(view, "#navigation-secretary-name", "Secretaría")
     assert has_element?(view, "#navigation-secretary-email")
     assert has_element?(view, "#navigation-account-menu form[action='/logout'][method='post']")
-    assert html =~ "Paciente no identificado"
-    refute html =~ "Paciente ##{fixture.patient_id}"
+    assert history_html =~ "Paciente no identificado"
+    refute history_html =~ "Paciente ##{fixture.patient_id}"
   end
 
   test "shows real patient and corresponding professional names without visible appointment IDs",
@@ -139,17 +150,51 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
         )
 
       {:ok, view, _} = live(conn, @path)
+      {:ok, history_view, _} = live(conn, "/secretaria/agenda/historial")
 
-      for selector <- [
-            "#secretary-appointment-#{appointment.id}",
-            "#secretary-history-appointment-#{appointment.id}-wrapper"
-          ] do
-        assert has_element?(view, selector, "Juan Pérez")
-        assert has_element?(view, selector, "Profesional: #{name} Gómez")
-        assert has_element?(view, selector, "Lifecycle consultation")
-        refute element(view, selector) |> render() =~ "Paciente ##{fixture.patient_id}"
-        refute element(view, selector) |> render() =~ "Turno ##{appointment.id}"
-      end
+      assert has_element?(view, "#secretary-appointment-#{appointment.id}", "Juan Pérez")
+
+      assert has_element?(
+               view,
+               "#secretary-appointment-#{appointment.id}",
+               "Profesional: #{name} Gómez"
+             )
+
+      assert has_element?(
+               view,
+               "#secretary-appointment-#{appointment.id}",
+               "Lifecycle consultation"
+             )
+
+      refute element(view, "#secretary-appointment-#{appointment.id}") |> render() =~
+               "Paciente ##{fixture.patient_id}"
+
+      refute element(view, "#secretary-appointment-#{appointment.id}") |> render() =~
+               "Turno ##{appointment.id}"
+
+      assert has_element?(
+               history_view,
+               "#secretary-history-appointment-#{appointment.id}-wrapper",
+               "Juan Pérez"
+             )
+
+      assert has_element?(
+               history_view,
+               "#secretary-history-appointment-#{appointment.id}-wrapper",
+               "Profesional: #{name} Gómez"
+             )
+
+      assert has_element?(
+               history_view,
+               "#secretary-history-appointment-#{appointment.id}-wrapper",
+               "Lifecycle consultation"
+             )
+
+      refute element(history_view, "#secretary-history-appointment-#{appointment.id}-wrapper")
+             |> render() =~ "Paciente ##{fixture.patient_id}"
+
+      refute element(history_view, "#secretary-history-appointment-#{appointment.id}-wrapper")
+             |> render() =~ "Turno ##{appointment.id}"
 
       view |> element("#view-turn-#{appointment.id}") |> render_click()
       assert has_element?(view, "#turn-detail", "Juan Pérez")
@@ -204,7 +249,8 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     principal: principal,
     conn: conn
   } do
-    now = DateTime.new!(Date.utc_today(), ~T[09:00:00], "Etc/UTC")
+    date = Date.add(Date.utc_today(), 1)
+    now = DateTime.new!(date, ~T[09:00:00], "Etc/UTC")
     requested = Fixtures.appointment!(fixture, start_time: DateTime.add(now, 3600, :second))
 
     confirmed =
@@ -216,10 +262,12 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       )
 
     {:ok, view, _html} = live(conn, @path)
+    render_change(view, "change_date", %{"date" => Date.to_iso8601(date)})
+    {:ok, history_view, _history_html} = live(conn, "/secretaria/agenda/historial")
     {:ok, before} = Booking.list_appointment_history(principal)
 
     assert has_element?(
-             view,
+             history_view,
              "#secretary-history-appointment-#{requested.id}-wrapper",
              "Paciente no identificado"
            )
@@ -270,7 +318,7 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     principal: principal,
     conn: conn
   } do
-    now = DateTime.new!(Date.utc_today(), ~T[09:00:00], "Etc/UTC")
+    now = DateTime.new!(Date.add(Date.utc_today(), -1), ~T[09:00:00], "Etc/UTC")
 
     attended =
       Fixtures.appointment!(fixture,
@@ -338,10 +386,10 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       )
 
     {:ok, view, html} = live(conn, @path)
-    assert html =~ "Historial operativo del centro"
-    assert has_element?(view, "#secretary-history-appointment-#{foreign.id}", "Confirmado")
+    refute html =~ "Historial operativo del centro"
+    assert has_element?(view, "#secretary-appointment-#{foreign.id}", "Confirmado")
 
-    refute element(view, "#secretary-history-appointment-#{foreign.id}") |> render() =~
+    refute element(view, "#secretary-appointment-#{foreign.id}") |> render() =~
              "Turno ##{foreign.id}"
 
     html =
@@ -360,12 +408,15 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     principal: principal,
     conn: conn
   } do
+    date = Date.add(Date.utc_today(), 1)
+
     appointment =
       Fixtures.appointment!(fixture,
-        start_time: DateTime.new!(Date.utc_today(), ~T[09:00:00], "Etc/UTC")
+        start_time: DateTime.new!(date, ~T[09:00:00], "Etc/UTC")
       )
 
     {:ok, view, _html} = live(conn, @path)
+    render_change(view, "change_date", %{"date" => Date.to_iso8601(date)})
     view |> element("#cancel-appointment-#{appointment.id}") |> render_click()
 
     view
@@ -390,6 +441,244 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
     {:ok, _patient_view, html} = live(patient_conn, "/paciente/turnos")
     assert html =~ "Secretaría"
     assert html =~ "Cierre del centro"
+  end
+
+  test "cancellation controls and forms require a future requested or confirmed turn", %{
+    conn: conn,
+    fixture: fixture,
+    principal: principal
+  } do
+    now = DateTime.utc_now()
+
+    for {status, offset, eligible?} <- [
+          {"requested", 3600, true},
+          {"confirmed", 7200, true},
+          {"requested", -3600, false},
+          {"confirmed", -7200, false},
+          {"confirmed", 0, false},
+          {"cancelled", 10800, false},
+          {"expired", 14400, false},
+          {"attended", 18000, false},
+          {"no_show", 21600, false}
+        ] do
+      appointment =
+        Fixtures.appointment!(fixture,
+          status: status,
+          start_time: DateTime.add(now, offset, :second)
+        )
+
+      {:ok, view, _} = live(conn, @path)
+      select_day(view, appointment)
+      assert has_element?(view, "#secretary-appointment-#{appointment.id}")
+      assert has_element?(view, "#cancel-appointment-#{appointment.id}") == eligible?
+      assert {:ok, before} = Booking.list_appointment_history(principal)
+
+      if eligible? do
+        view |> element("#cancel-appointment-#{appointment.id}") |> render_click()
+      else
+        render_click(view, "open_cancellation", %{"appointment_id" => "#{appointment.id}"})
+      end
+
+      assert has_element?(view, "#appointment-cancellation-form-#{appointment.id}") == eligible?
+      assert {:ok, ^before} = Booking.list_appointment_history(principal)
+    end
+  end
+
+  test "attendance controls use persisted start and end and retire after competing outcomes", %{
+    conn: conn,
+    fixture: fixture,
+    principal: principal
+  } do
+    now = DateTime.utc_now()
+
+    for {status, offset, duration, attended?, no_show?} <- [
+          {"confirmed", 3600, 30, false, false},
+          {"confirmed", 0, 30, true, false},
+          {"confirmed", -3600, 120, true, false},
+          {"confirmed", -1800, 30, true, true},
+          {"confirmed", -86400 * 365, 30, true, true},
+          {"requested", -7200, 30, false, false},
+          {"expired", -10800, 30, false, false},
+          {"cancelled", -14400, 30, false, false},
+          {"attended", -18000, 30, false, false},
+          {"no_show", -21600, 30, false, false}
+        ] do
+      appointment =
+        Fixtures.appointment!(Fixtures.create!(),
+          status: status,
+          start_time: DateTime.add(now, offset, :second),
+          duration_minutes: duration
+        )
+
+      {:ok, view, _} = live(conn, @path)
+      select_day(view, appointment)
+
+      for {outcome, eligible?} <- [{"attended", attended?}, {"no_show", no_show?}] do
+        selector = attendance_button(appointment, outcome)
+
+        if status == "confirmed" do
+          assert has_element?(view, selector)
+          assert has_element?(view, selector <> "[disabled]") == not eligible?
+          assert has_element?(view, selector <> ":not([disabled])") == eligible?
+        else
+          refute has_element?(view, selector)
+        end
+      end
+    end
+
+    for {outcome, label, day} <- [{"attended", "Asistió", 15}, {"no_show", "No asistió", 16}] do
+      appointment =
+        Fixtures.appointment!(fixture,
+          status: "confirmed",
+          start_time: DateTime.new!(Date.new!(2020, 1, day), ~T[23:45:00], "Etc/UTC"),
+          duration_minutes: 60
+        )
+
+      {:ok, view, _} = live(conn, @path)
+      date = select_day(view, appointment)
+      {:ok, stale, _} = live(conn, @path)
+      select_day(stale, appointment)
+      view |> element(attendance_button(appointment, outcome)) |> render_click()
+      assert has_element?(view, "#secretary-appointment-#{appointment.id}", label)
+      assert {:ok, before} = Booking.list_appointment_history(principal)
+      assert Enum.find(before, &(&1.id == appointment.id)).status == outcome
+      opposite = if outcome == "attended", do: "no_show", else: "attended"
+      html = stale |> element(attendance_button(appointment, opposite)) |> render_click()
+      assert html =~ "El estado actual no permite esta operación."
+      assert has_element?(stale, "#secretary-appointment-#{appointment.id}", label)
+      refute has_element?(stale, attendance_button(appointment, "attended"))
+      refute has_element?(stale, attendance_button(appointment, "no_show"))
+      assert has_element?(stale, "#secretary-agenda-date-form input[value='#{date}']")
+      assert {:ok, ^before} = Booking.list_appointment_history(principal)
+    end
+  end
+
+  test "early outcome attempts receive targeted feedback without mutation", %{
+    conn: conn,
+    fixture: fixture,
+    principal: principal
+  } do
+    appointment =
+      Fixtures.appointment!(fixture,
+        status: "confirmed",
+        start_time: DateTime.add(DateTime.utc_now(), 3600, :second)
+      )
+
+    {:ok, view, _} = live(conn, @path)
+    select_day(view, appointment)
+    assert {:ok, before} = Booking.list_appointment_history(principal)
+
+    for {outcome, message} <- [
+          {"attended", "Solo podés marcar asistencia desde el inicio del turno confirmado."},
+          {"no_show", "Solo podés marcar ausencia desde el fin del turno confirmado."}
+        ] do
+      html =
+        render_click(view, "record_attendance", %{
+          "appointment_id" => "#{appointment.id}",
+          "outcome" => outcome,
+          "now" => "2099-01-01T00:00:00Z"
+        })
+
+      assert html =~ message
+      assert {:ok, ^before} = Booking.list_appointment_history(principal)
+    end
+  end
+
+  test "stale cancellation refreshes the selected day and blank reason remains retryable", %{
+    conn: conn,
+    fixture: fixture,
+    principal: principal
+  } do
+    appointment =
+      Fixtures.appointment!(fixture, status: "confirmed", start_time: ~U[2099-01-15 09:00:00Z])
+
+    {:ok, view, _} = live(conn, @path)
+    date = select_day(view, appointment)
+    view |> element("#cancel-appointment-#{appointment.id}") |> render_click()
+    assert {:ok, before} = Booking.list_appointment_history(principal)
+
+    view
+    |> form("#appointment-cancellation-form-#{appointment.id}", cancellation: %{reason: "   "})
+    |> render_submit()
+
+    assert has_element?(
+             view,
+             "#secretary-agenda-error",
+             "Indicá un motivo para cancelar el turno."
+           )
+
+    assert has_element?(
+             view,
+             "#appointment-cancellation-form-#{appointment.id} textarea[name='cancellation[reason]']"
+           )
+
+    assert {:ok, ^before} = Booking.list_appointment_history(principal)
+
+    assert {:ok, _} = Booking.cancel_appointment(principal, appointment.id, reason: "Otra sesión")
+    assert {:ok, cancelled} = Booking.list_appointment_history(principal)
+
+    view
+    |> form("#appointment-cancellation-form-#{appointment.id}",
+      cancellation: %{reason: "Solicitud desactualizada"}
+    )
+    |> render_submit()
+
+    assert has_element?(
+             view,
+             "#secretary-agenda-error",
+             "El estado actual no permite esta operación."
+           )
+
+    assert has_element?(view, "#secretary-appointment-#{appointment.id}", "Cancelado")
+    refute has_element?(view, "#cancel-appointment-#{appointment.id}")
+    refute has_element?(view, "#appointment-cancellation-form-#{appointment.id}")
+    assert has_element?(view, "#secretary-agenda-date-form input[value='#{date}']")
+    assert {:ok, ^cancelled} = Booking.list_appointment_history(principal)
+  end
+
+  test "late cancellation is rejected with targeted feedback and no mutation", %{
+    conn: conn,
+    fixture: fixture,
+    principal: principal
+  } do
+    appointment =
+      Fixtures.appointment!(fixture,
+        status: "confirmed",
+        start_time: DateTime.add(DateTime.utc_now(), -3600, :second)
+      )
+
+    {:ok, view, _} = live(conn, @path)
+    select_day(view, appointment)
+    assert {:ok, before} = Booking.list_appointment_history(principal)
+
+    render_click(view, "submit_cancellation", %{
+      "appointment_id" => "#{appointment.id}",
+      "cancellation" => %{"reason" => "Llegué tarde"}
+    })
+
+    assert has_element?(
+             view,
+             "#secretary-agenda-error",
+             "Solo podés cancelar un turno solicitado o confirmado antes de su inicio."
+           )
+
+    refute has_element?(view, "#appointment-cancellation-form-#{appointment.id}")
+    assert {:ok, ^before} = Booking.list_appointment_history(principal)
+  end
+
+  defp attendance_button(appointment, outcome),
+    do:
+      "#secretary-appointment-#{appointment.id} button[phx-click='record_attendance'][phx-value-outcome='#{outcome}']"
+
+  defp select_day(view, appointment) do
+    date =
+      appointment.start_time
+      |> DateTime.shift_zone!(Application.fetch_env!(:origen, :organization_timezone))
+      |> DateTime.to_date()
+      |> Date.to_iso8601()
+
+    view |> form("#secretary-agenda-date-form", date: date) |> render_change()
+    date
   end
 
   defp principal_for(fixture, :professional), do: Fixtures.professional_principal(fixture)

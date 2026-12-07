@@ -5,6 +5,11 @@ and private operational history. Technical verification passed, including the
 final 950-test suite; human approval and complete parent integration are separate.
 See the verification record below for excluded checks and preserved failures.
 
+Current temporal rules below incorporate backend #533 under the approved
+[#532 contract](../sprints/contracts/532-politicas-ciclo-turno.md). Historical
+#377/#378 results below are unchanged and are not verification of #533 or #534.
+Production UI adaptation and integration acceptance remain owned by #534.
+
 ## T1 expiry
 
 T1 adds the `expired` operational state for unresolved `requested` appointments.
@@ -56,8 +61,9 @@ maps are not authorization evidence.
 - Patients may cancel only their own `requested` or `confirmed` appointments
   strictly before `start_time`.
 - Professionals may cancel `requested` or `confirmed` appointments in their own
-  agenda, including confirmed appointments at or after their start time.
-- Secretaries may cancel `requested` or `confirmed` appointments in any agenda.
+  agenda strictly before persisted `start_time`.
+- Secretaries may cancel `requested` or `confirmed` appointments in any agenda,
+  also strictly before persisted `start_time`.
 - Professional and secretary cancellations require a trimmed, nonblank reason.
 - Every accepted cancellation stores `cancellation_origin` and
   `cancellation_reason` (patient reasons are `NULL`) and appends one minimized
@@ -81,8 +87,18 @@ a Secretary may act on any centre agenda. The operation revalidates the active
 session, locks the appointment, requires the current status to be `confirmed`,
 and stores either `attended` or `no_show`.
 
-There is intentionally no product time window and no terminal correction workflow
-in this slice. `requested`, `expired`, `cancelled`, `attended`, and `no_show`
+Attendance requires server time at or after persisted `start_time`; no-show
+requires server time at or after persisted `end_time`, not a duration recalculated
+from the catalogue. The clock is obtained after locking the row, with the same
+trusted keyword override and external-map normalization as cancellation. Full
+instants are compared across midnight and time zones, without a retrospective
+limit or terminal correction workflow. Early outcomes return
+`:attendance_not_allowed`; late staff cancellation returns
+`:cancellation_not_allowed`, while patients retain
+`:patient_cancellation_not_allowed`. Existing UI callers show their generic
+failure message for the new errors; time-aware controls/messages belong to #534.
+
+`requested`, `expired`, `cancelled`, `attended`, and `no_show`
 appointments reject the operation without changing state, metadata, occupancy,
 history, relationship data, or audit. The status change and one minimized audit
 event (`appointment_attended` or `appointment_no_show`) commit atomically. No
