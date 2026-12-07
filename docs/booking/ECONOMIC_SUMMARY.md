@@ -1,16 +1,17 @@
 # Resumen económico por fecha de turno
 
-`Origen.Booking.economic_summary/3` devuelve un resumen financiero de sólo lectura para un único Profesional y un período válido. La operación es backend-only; la integración de LiveView y rutas pertenece a #391.
+`Origen.Booking.economic_summary/4` devuelve un resumen económico de sólo lectura para un único Profesional, un período válido y, opcionalmente, un estado del turno. La pantalla permite consultar la agenda propia como Profesional o seleccionar un Profesional activo como Secretaría.
 
 ## API pública
 
 ```elixir
-Origen.Booking.economic_summary(principal, professional_id, period_params)
+Origen.Booking.economic_summary(principal, professional_id, period_params, appointment_status \\ nil)
 ```
 
 - `principal`: mapa de sesión (`%{session_id: integer(), account_id: integer()}`), `%Origen.Sessions.InternalSession{}` o el mapa producido por `Origen.Sessions.create_session/1`.
 - `professional_id`: entero positivo de una cuenta activa con rol `professional`. No acepta listas, mapas, cadenas ni un identificador global.
 - `period_params`: la entrada exacta de `Origen.Booking.EconomicSummaryPeriod.validate/1`.
+- `appointment_status`: `nil` (Todos, valor predeterminado) o una única cadena: `requested`, `reserved`, `confirmed`, `expired`, `attended`, `cancelled` o `no_show`. `/3` conserva el comportamiento anterior sin filtro. Valores inválidos devuelven `{:error, :invalid_appointment_status}`; no se interpretan como Todos.
 
 Una consulta válida devuelve:
 
@@ -27,6 +28,14 @@ Una consulta válida devuelve:
 
 `paid`, `pending` y `total` son importes ARS exactos. `total` es siempre `paid + pending`; no representa deuda, caja, ingreso neto ni saldo disponible.
 
+## Selector de estado en pantalla
+
+El selector comienza en **Todos** y ofrece Solicitado, Reservado (legado), Confirmado, Vencido, Asistido, Cancelado y Ausente. La selección acota por igual Pagado, Pendiente y Total considerado, sin cambiar las reglas económicas. Volver a Todos elimina sólo esa restricción; conserva el Profesional y el período.
+
+El contexto muestra el estado y período **efectivamente consultados**. Un rango incompleto o inválido conserva los importes y el contexto de la última consulta válida, aunque el selector ya muestre otra elección. La siguiente consulta válida aplica el estado elegido. Los valores de estado forjados se rechazan con un mensaje, sin ampliar la selección a Todos.
+
+Cuando los tres importes son cero, el mensaje indica que no hay **importes elegibles**, no que falten turnos: puede haber precios cero o turnos sin pagos elegibles. No se agregan parámetros de URL, conteos ni un listado de turnos.
+
 ## Períodos
 
 La operación reutiliza `EconomicSummaryPeriod.validate/1` sin reinterpretar sus entradas:
@@ -38,7 +47,7 @@ La operación reutiliza `EconomicSummaryPeriod.validate/1` sin reinterpretar sus
 
 ## Cálculo
 
-La agregación filtra exclusivamente `appointments.start_time` dentro de los límites validados y usa una sola consulta agregada sobre el turno y su marca de pago vigente:
+La agregación intersecta el Profesional autorizado, `appointments.start_time` dentro de los límites validados y el estado del turno seleccionado (si no es Todos). Usa una sola consulta agregada sobre el turno y su marca de pago vigente:
 
 | Estado del turno | Marca vigente | Resultado |
 | --- | --- | --- |
