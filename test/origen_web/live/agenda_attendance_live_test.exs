@@ -57,6 +57,7 @@ defmodule OrigenWeb.AgendaAttendanceLiveTest do
       live(conn.(professional.token), "/profesional/agenda?date=#{Date.to_iso8601(date)}")
 
     {:ok, secretary_view, _} = live(conn.(secretary.token), "/secretaria/agenda")
+    render_change(secretary_view, "change_date", %{"date" => Date.to_iso8601(date)})
 
     for {view, prefix} <- [
           {professional_view, "#appointment-"},
