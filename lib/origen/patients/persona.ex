@@ -35,8 +35,10 @@ defmodule Origen.Patients.Persona do
       :document_type,
       :document_number,
       :birthdate,
-      :gender
+      :gender,
+      :phone
     ])
+    |> validate_phone()
     |> validate_required([:first_name, :last_name, :document_type, :document_number, :birthdate])
     |> validate_inclusion(:document_type, @controlled_document_types)
     |> normalize_document_number()
@@ -74,17 +76,20 @@ defmodule Origen.Patients.Persona do
     |> normalize_document_number()
     |> validate_format(:document_number, ~r/^[A-Za-z0-9]{1,32}$/)
     |> validate_birthdate_in_past()
-    |> validate_phone_not_blank()
+    |> validate_phone()
     |> validate_optional_email()
     |> unique_constraint([:document_type, :document_number], name: :personas_document_unique)
   end
 
-  defp validate_phone_not_blank(changeset) do
+  defp validate_phone(changeset) do
     validate_change(changeset, :phone, fn _, phone ->
-      if is_binary(phone) and String.trim(phone) != "" do
+      digits = String.replace(phone, ~r/[^0-9]/, "")
+
+      if Regex.match?(~r/\A\+?[0-9 ().-]+\z/, String.trim(phone)) and
+           String.length(digits) in 6..20 do
         []
       else
-        [phone: "no puede estar en blanco"]
+        [phone: "debe ser un teléfono válido de entre 6 y 20 dígitos"]
       end
     end)
   end
