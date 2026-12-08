@@ -1,6 +1,6 @@
 # Internal second factor (TOTP)
 
-Administrator, Professional and Secretary accounts sign in with a password **and** a TOTP code from an authenticator app (`AUTH-01`, `S1-01` in [AUTHORIZATION_MATRIX.md](AUTHORIZATION_MATRIX.md)). There is no setting that turns the second factor off. Patients are not affected: they keep using the magic link.
+Administrator, Professional and Secretary accounts sign in with a password **and** a TOTP code from an authenticator app (`AUTH-01`, `S1-01` in [AUTHORIZATION_MATRIX.md](AUTHORIZATION_MATRIX.md)), unless the academic demo mode is on (see below). Patients are not affected: they keep using the magic link.
 
 ## Diagnosis (issue #563)
 
@@ -10,7 +10,7 @@ The second factor was disabled by the academic demo mode added for #292 (commits
 - With it on, `Accounts.authenticate_internal_account/4` skipped the TOTP check, and both activations (`/activar`, `/administrador/activar`) hid the QR code and skipped the code check. A TOTP secret was still generated and stored.
 - Only the Render instance set the variable. Local development and tests never set it, so TOTP was required there.
 
-The mode was removed: the variable is no longer read, `Origen.AcademicDemo` no longer exists, and `render.yaml` no longer sets it. A leftover `ORIGEN_ACADEMIC_DEMO_PASSWORD_ONLY` in an environment has no effect.
+#563 removed the mode. It was restored afterwards at the team's request, because password-only sign-in makes testing the demo much easier: `Origen.AcademicDemo` is back and `render.yaml` sets the variable again. TOTP stays required wherever the variable is not exactly `true`, including local development and tests.
 
 ## How the requirement is enforced
 
@@ -25,8 +25,9 @@ Tests: `test/origen_web/controllers/internal_session_totp_required_test.exs` and
 | Variable | Purpose |
 | --- | --- |
 | `ORIGEN_TOTP_KEY` | Encrypts TOTP seeds at rest. Exactly 32 bytes. Never rotate it by hand: existing seeds become unreadable. |
+| `ORIGEN_ACADEMIC_DEMO_PASSWORD_ONLY` | `true` turns the second factor off for sign-in and both activations (academic demo, fictitious data only). Any other value or unset keeps TOTP required. |
 
-No variable enables or disables the second factor.
+Accounts that enrolled TOTP while it was required keep their secret; with the mode on they simply sign in without the code, and they can use it again once the mode is turned off.
 
 ## Accounts that never enrolled
 

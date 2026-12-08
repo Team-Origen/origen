@@ -29,7 +29,7 @@ defmodule OrigenWeb.InternalActivationHTML do
         class="flex flex-col gap-4"
       >
         <input type="hidden" name="_csrf_token" value={@csrf_token} />
-        <.credential_fields />
+        <.credential_fields password_only={@password_only} />
         <div class="pt-2">
           <.button type="submit" color="primary" size="lg" class="w-full">
             Activar cuenta
