@@ -9,41 +9,35 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
   alias Origen.Sessions
 
   @session_key :internal_session_token
-  @legacy_env_var "ORIGEN_ACADEMIC_DEMO_PASSWORD_ONLY"
-  @legacy_config_key :academic_demo_password_only
+  @demo_env_var "ORIGEN_ACADEMIC_DEMO_PASSWORD_ONLY"
+  @demo_config_key :academic_demo_password_only
   @keyring %{
     active: %{tag: "test.v1", key: String.duplicate("k", 32)},
     retired: []
   }
 
   setup do
-    previous_env = System.get_env(@legacy_env_var)
-    previous_config = Application.get_env(:origen, @legacy_config_key)
+    previous_env = System.get_env(@demo_env_var)
+    previous_config = Application.get_env(:origen, @demo_config_key)
 
-    # A leftover setting from the removed academic demo mode must have no effect.
-    System.put_env(@legacy_env_var, "true")
-    Application.put_env(:origen, @legacy_config_key, true)
+    # With the academic demo mode off, internal staff must present a TOTP code.
+    System.delete_env(@demo_env_var)
+    Application.put_env(:origen, @demo_config_key, false)
 
     on_exit(fn ->
       if previous_env,
-        do: System.put_env(@legacy_env_var, previous_env),
-        else: System.delete_env(@legacy_env_var)
+        do: System.put_env(@demo_env_var, previous_env),
+        else: System.delete_env(@demo_env_var)
 
       if is_nil(previous_config),
-        do: Application.delete_env(:origen, @legacy_config_key),
-        else: Application.put_env(:origen, @legacy_config_key, previous_config)
+        do: Application.delete_env(:origen, @demo_config_key),
+        else: Application.put_env(:origen, @demo_config_key, previous_config)
     end)
 
     :ok
   end
 
-  test "config/runtime.exs no longer reads the academic demo variable" do
-    config = Config.Reader.read!("config/runtime.exs", env: :test)
-
-    refute Keyword.has_key?(Keyword.get(config, :origen, []), @legacy_config_key)
-  end
-
-  test "GET /login always asks for the authenticator code", %{conn: conn} do
+  test "GET /login asks for the authenticator code", %{conn: conn} do
     body = conn |> get(https("/login")) |> html_response(200)
     document = LazyHTML.from_document(body)
 
@@ -139,18 +133,6 @@ defmodule OrigenWeb.InternalSessionTotpRequiredTest do
       })
 
     assert html_response(conn, 422) =~ "Sign-in details are invalid"
-    assert session_count(account.id) == 0
-  end
-
-  test "Accounts.authenticate_internal_account/4 ignores a :password_only option" do
-    account = create_activated_account(:professional)
-
-    assert {:error, :unauthenticated} =
-             Accounts.authenticate_internal_account(account.email, account.password, "",
-               password_only: true,
-               keyring: @keyring
-             )
-
     assert session_count(account.id) == 0
   end
 

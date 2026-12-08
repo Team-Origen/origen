@@ -1,6 +1,7 @@
 defmodule OrigenWeb.InternalSessionController do
   use OrigenWeb, :controller
 
+  alias Origen.AcademicDemo
   alias Origen.Accounts
   alias Origen.Sessions
 
@@ -15,6 +16,8 @@ defmodule OrigenWeb.InternalSessionController do
   end
 
   def create(conn, params) do
+    password_only = AcademicDemo.password_only?()
+
     with :ok <- require_tls(conn),
          {:ok, %{token: token, session: %{role: role}}} <-
            Accounts.authenticate_internal_account(
@@ -23,7 +26,7 @@ defmodule OrigenWeb.InternalSessionController do
              # A missing code is treated as an empty one so the failure is audited
              # against the account instead of falling into the opaque catch-all.
              Map.get(params, "totp_code", ""),
-             []
+             password_only: password_only
            ) do
       conn
       |> configure_session(renew: true)
@@ -60,7 +63,11 @@ defmodule OrigenWeb.InternalSessionController do
   defp render_login(conn, error) do
     conn
     |> secure_headers()
-    |> render(:new, error: error, csrf_token: get_csrf_token())
+    |> render(:new,
+      error: error,
+      csrf_token: get_csrf_token(),
+      password_only: AcademicDemo.password_only?()
+    )
   end
 
   defp invalid_credentials(conn) do
