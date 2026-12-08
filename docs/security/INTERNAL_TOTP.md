@@ -14,6 +14,8 @@ The second factor was disabled by the academic demo mode added for #292 (commits
 
 ## How the requirement is enforced
 
+This applies while the academic demo mode is off. With it on, sign-in and both activations ask only for the password (see [RENDER.md](../deployment/RENDER.md#academic-demo-mode-password-only)).
+
 - **Sign-in** (`POST /login`) is a single step: identifier, password and TOTP code in one form. A session is created only when all three are valid, so there is no half-authenticated session that a direct URL could reuse. A code already used in the current 30-second window is rejected (`totp_last_period`). Every attempt is audited as `internal_login`.
 - **Activation** (invitation for staff, bootstrap for the first Administrator) shows the QR code and requires a valid code before the account becomes active.
 - Internal routes require a valid internal session (`RequireInternalRole`); without one they redirect away.
@@ -31,15 +33,15 @@ Accounts that enrolled TOTP while it was required keep their secret; with the mo
 
 ## Accounts that never enrolled
 
-Accounts activated while the demo mode was on stored a TOTP secret but never showed it, so their holders cannot produce a code and cannot sign in once this change is deployed.
+Accounts activated while the demo mode was on stored a TOTP secret but never showed it, so their holders cannot produce a code and cannot sign in once the mode is turned off.
 
-- **Pending accounts** are not affected: their activation now shows the QR code. An Administrator can reissue their invitation (**Reemitir**).
+- **Pending accounts** are not affected: their activation shows the QR code once the mode is off. An Administrator can reissue their invitation (**Reemitir**).
 - **Active accounts** cannot be fixed in the app: invitations can only be reissued for pending accounts, and TOTP recovery (`RF-01 quinquies` in `docs/Origen_Documentacion.md`) is not implemented yet.
 - Do not edit `totp_secret` by hand or reset secrets in bulk. On an instance that holds only fictitious data, the safe path is to recreate its database and create the first Administrator again ([RENDER.md](../deployment/RENDER.md#create-the-first-administrator)); that is a destructive operation that needs explicit authorization.
 
-## Enabling checklist
+## Turning the mode off
 
-1. Deploy this change.
+1. Remove `ORIGEN_ACADEMIC_DEMO_PASSWORD_ONLY` (or set it to `false`) and redeploy.
 2. With fictitious accounts of the three roles, check: activation shows the QR code and rejects a wrong code; `/login` rejects a missing, wrong or reused code; `/login` accepts a valid code and lands on the role's page.
 3. Check the patient magic link still works.
 4. Handle never-enrolled accounts as described above.

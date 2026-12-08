@@ -56,8 +56,6 @@ defmodule OrigenWeb.InternalSessionController do
     end
   end
 
-  # In academic demo mode the form has no TOTP field; the domain ignores the code.
-
   defp landing_path(:professional), do: ~p"/profesional/agenda"
   defp landing_path(:secretary), do: ~p"/secretaria/pacientes"
   defp landing_path(:administrator), do: ~p"/administrador/cuentas"
