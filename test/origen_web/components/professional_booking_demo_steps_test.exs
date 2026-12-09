@@ -55,6 +55,12 @@ defmodule OrigenWeb.ProfessionalBookingDemoStepsTest do
     assert html =~ "Simulación de turno confirmado"
     assert html =~ "No se creó ningún turno ni relación en la base de datos."
     assert html =~ "ARS 18.000,00"
+    assert [result] = find(document(html), "#booking-demo-result")
+
+    assert LazyHTML.attribute(result, "class") == [
+             "mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
+           ]
+
     refute html =~ "simulate-booking"
   end
 

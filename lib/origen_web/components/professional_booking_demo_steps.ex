@@ -286,7 +286,13 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
         :if={not is_nil(@result) and not @demo}
         id="booking-result"
         role="status"
-        class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
+        class={[
+          "mt-4 rounded-lg border bg-emerald-50 p-4 text-emerald-900",
+          if(@professional && @result.status == "requested",
+            do: "border-yellow-300",
+            else: "border-emerald-200"
+          )
+        ]}
       >
         <p class="font-bold">{result_label(@result, @professional)}</p>
         <p>

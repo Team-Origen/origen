@@ -89,6 +89,8 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     html = render_click(view, "confirm_booking")
     assert html =~ "Turno confirmado"
     assert html =~ "Consulta general"
+    assert has_element?(view, "#booking-result.border-emerald-200.bg-emerald-50.text-emerald-900")
+    refute has_element?(view, "#booking-result.border-yellow-300")
     refute html =~ "Pendiente de aprobación"
     refute html =~ "D-1"
     refute html =~ "Verificación de Teléfono"
@@ -147,6 +149,9 @@ defmodule OrigenWeb.PatientBookingIntegrationTest do
     html = render_click(view, "confirm_booking")
     assert html =~ "Solicitud enviada"
     assert html =~ "Pendiente de aprobación"
+    assert has_element?(view, "#booking-result.border-yellow-300.bg-emerald-50.text-emerald-900")
+    assert has_element?(view, "#booking-result", "Turno ID:")
+    assert has_element?(view, "#booking-result", "Estado: Pendiente de aprobación")
     refute html =~ "D-1"
 
     assert {:ok, agenda} = Booking.get_professional_agenda(ctx.principal, %{date: booking_date})
