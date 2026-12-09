@@ -8,7 +8,15 @@ defmodule OrigenWeb.Components.OperationalHistory do
   attr :history_error, :atom, default: nil
   attr :organization_timezone, :string, required: true
 
+  attr :total_count, :integer,
+    default: nil,
+    doc: "Rows before filtering; when it exceeds the shown rows, an empty list means no matches."
+
+  slot :filters, doc: "Optional filter controls rendered between the header and the list."
+
   def history(assigns) do
+    assigns = assign(assigns, :total, assigns.total_count || length(assigns.history))
+
     ~H"""
     <section
       id={history_id(@role)}
@@ -25,6 +33,8 @@ defmodule OrigenWeb.Components.OperationalHistory do
           {length(@history)} registros
         </span>
       </div>
+
+      <div :if={@filters != []} class="mb-4">{render_slot(@filters)}</div>
 
       <div
         :if={@history_error}
@@ -44,11 +54,25 @@ defmodule OrigenWeb.Components.OperationalHistory do
       </div>
 
       <div
-        :if={is_nil(@history_error) and @history == []}
+        :if={is_nil(@history_error) and @history == [] and @total == 0}
         id={history_empty_id(@role)}
         class="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600"
       >
         {history_empty_message(@role)}
+      </div>
+
+      <div
+        :if={is_nil(@history_error) and @history == [] and @total > 0}
+        id={"#{history_id_prefix(@role)}-no-matches"}
+        role="status"
+        class="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600"
+      >
+        Ningún turno coincide con los filtros seleccionados. Ajustalos o
+        <button
+          type="button"
+          phx-click="clear_filters"
+          class="font-semibold underline hover:no-underline"
+        >Limpiar filtros</button>
       </div>
 
       <div
@@ -97,6 +121,9 @@ defmodule OrigenWeb.Components.OperationalHistory do
     </section>
     """
   end
+
+  defp history_id_prefix(:professional), do: "professional-history"
+  defp history_id_prefix(:secretary), do: "secretary-history"
 
   defp history_id(:professional), do: "professional-appointment-history"
   defp history_id(:secretary), do: "secretary-appointment-history"

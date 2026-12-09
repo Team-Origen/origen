@@ -40,7 +40,13 @@ defmodule OrigenWeb.ProfessionalBookingIntegrationTest do
       html = view |> element("#confirm-booking") |> render_click()
       assert html =~ "Turno confirmado"
       refute html =~ "Simulación"
-      assert has_element?(view, "#booking-result")
+
+      assert has_element?(
+               view,
+               "#booking-result.border-emerald-200.bg-emerald-50.text-emerald-900"
+             )
+
+      refute has_element?(view, "#booking-result.border-yellow-300")
       refute has_element?(view, "#confirm-booking")
 
       assert has_element?(

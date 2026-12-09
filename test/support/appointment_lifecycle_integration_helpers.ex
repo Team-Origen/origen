@@ -145,7 +145,7 @@ defmodule Origen.TestSupport.AppointmentLifecycleIntegrationHelpers do
         "/paciente/acceso/verificar?token=#{token}"
       )
 
-    assert Phoenix.ConnTest.redirected_to(conn) == "/paciente/turnos/crear"
+    assert Phoenix.ConnTest.redirected_to(conn) == "/paciente/turnos"
     conn
   end
 

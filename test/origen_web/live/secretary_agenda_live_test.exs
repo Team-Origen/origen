@@ -450,7 +450,7 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       |> Plug.Conn.put_session(:patient_email, patient.patient_email)
       |> Plug.Conn.put_session(:patient_authenticated_at, patient.patient_authenticated_at)
 
-    {:ok, _patient_view, html} = live(patient_conn, "/paciente/turnos")
+    {:ok, _patient_view, html} = live(patient_conn, "/paciente/turnos/historial")
     assert html =~ "Secretaría"
     assert html =~ "Cierre del centro"
   end
@@ -676,6 +676,164 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
 
     refute has_element?(view, "#appointment-cancellation-form-#{appointment.id}")
     assert {:ok, ^before} = Booking.list_appointment_history(principal)
+  end
+
+  describe "agenda filters" do
+    setup %{fixture: fixture} do
+      timezone = Application.fetch_env!(:origen, :organization_timezone)
+
+      # Future slots on tomorrow's organization day keep cancel actions available.
+      morning =
+        timezone
+        |> DateTime.now!()
+        |> DateTime.to_date()
+        |> Date.add(1)
+        |> DateTime.new!(~T[09:00:00], timezone)
+        |> DateTime.shift_zone!("Etc/UTC")
+
+      first =
+        Fixtures.appointment!(fixture,
+          status: "confirmed",
+          consultation_type_name: "Control",
+          start_time: morning
+        )
+
+      second =
+        Fixtures.appointment!(fixture,
+          professional_account_id: fixture.other_professional_id,
+          patient_profile_id: fixture.other_patient_id,
+          status: "requested",
+          start_time: DateTime.add(morning, 3600, :second)
+        )
+
+      third =
+        Fixtures.appointment!(fixture,
+          professional_account_id: fixture.other_professional_id,
+          status: "confirmed",
+          start_time: DateTime.add(morning, 7200, :second)
+        )
+
+      next_day =
+        Fixtures.appointment!(fixture,
+          professional_account_id: fixture.other_professional_id,
+          status: "confirmed",
+          start_time: DateTime.add(morning, 1, :day)
+        )
+
+      %{first: first, second: second, third: third, next_day: next_day}
+    end
+
+    test "keeps daily navigation with ascending order and no date range inputs", %{
+      conn: conn,
+      first: first,
+      second: second,
+      third: third
+    } do
+      {:ok, view, _} = live(conn, @path)
+      select_day(view, first)
+
+      assert agenda_ids(view) == [first.id, second.id, third.id]
+      assert has_element?(view, "#secretary-agenda-filters-sort option[selected][value='asc']")
+      refute has_element?(view, "#secretary-agenda-filters-from")
+      refute has_element?(view, "#secretary-agenda-filters-to")
+    end
+
+    test "combines filters on the selected day, sorts them and keeps them across days", %{
+      conn: conn,
+      fixture: fixture,
+      first: first,
+      second: second,
+      third: third,
+      next_day: next_day
+    } do
+      {:ok, view, _} = live(conn, @path)
+      select_day(view, first)
+
+      filter(view, %{professional: fixture.other_professional_id})
+      assert agenda_ids(view) == [second.id, third.id]
+
+      filter(view, %{status: "confirmed"})
+      assert agenda_ids(view) == [third.id]
+
+      filter(view, %{patient: fixture.patient_id, consultation_type: "Lifecycle consultation"})
+      assert agenda_ids(view) == [third.id]
+
+      filter(view, %{status: "", patient: "", consultation_type: ""})
+      assert agenda_ids(view) == [second.id, third.id]
+
+      filter(view, %{sort: "desc"})
+      assert agenda_ids(view) == [third.id, second.id]
+
+      view |> element("button[phx-click='next_day']") |> render_click()
+      assert agenda_ids(view) == [next_day.id]
+
+      assert has_element?(
+               view,
+               "#secretary-agenda-filters-professional option[selected][value='#{fixture.other_professional_id}']"
+             )
+
+      view |> element("button[phx-click='prev_day']") |> render_click()
+      view |> element("#secretary-agenda-filters-clear") |> render_click()
+      assert agenda_ids(view) == [third.id, second.id, first.id]
+    end
+
+    test "drops a status filter whose last matching appointment changed state", %{
+      conn: conn,
+      first: first,
+      second: second,
+      third: third
+    } do
+      {:ok, view, _} = live(conn, @path)
+      select_day(view, first)
+
+      filter(view, %{status: "requested"})
+      assert agenda_ids(view) == [second.id]
+
+      view |> element("#cancel-appointment-#{second.id}") |> render_click()
+
+      view
+      |> form("#appointment-cancellation-form-#{second.id}", cancellation: %{reason: "Test"})
+      |> render_submit()
+
+      refute has_element?(view, "#secretary-agenda-filters-status option[value='requested']")
+      refute has_element?(view, "#secretary-agenda-filters-clear")
+      assert agenda_ids(view) == [first.id, second.id, third.id]
+    end
+
+    test "reports no matches apart from an empty day and keeps the actions", %{
+      conn: conn,
+      fixture: fixture,
+      first: first
+    } do
+      {:ok, view, _} = live(conn, @path)
+      select_day(view, first)
+
+      filter(view, %{patient: fixture.other_patient_id, status: "confirmed"})
+
+      assert has_element?(
+               view,
+               "#secretary-agenda-no-matches[role='status']",
+               "Ningún turno coincide con los filtros"
+             )
+
+      refute has_element?(view, "#secretary-agenda-empty")
+
+      view |> element("#secretary-agenda-no-matches button", "Limpiar filtros") |> render_click()
+      assert has_element?(view, "#cancel-appointment-#{first.id}")
+      assert has_element?(view, "#view-turn-#{first.id}")
+    end
+  end
+
+  defp filter(view, values) do
+    view
+    |> form("#secretary-agenda-filters")
+    |> render_change(%{filters: Map.new(values, fn {key, value} -> {key, to_string(value)} end)})
+  end
+
+  defp agenda_ids(view) do
+    ~r/id="secretary-appointment-(\d+)"/
+    |> Regex.scan(render(view), capture: :all_but_first)
+    |> Enum.map(fn [id] -> String.to_integer(id) end)
   end
 
   defp attendance_button(appointment, outcome),

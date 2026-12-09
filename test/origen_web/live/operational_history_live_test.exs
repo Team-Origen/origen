@@ -147,6 +147,161 @@ defmodule OrigenWeb.OperationalHistoryLiveTest do
     refute has_element?(administrator_view, "#nav-history")
   end
 
+  describe "secretary history filters" do
+    setup %{fixture: fixture} do
+      base = ~U[2026-11-02 13:00:00Z]
+
+      first =
+        Fixtures.appointment!(fixture,
+          status: "attended",
+          consultation_type_name: "Control",
+          start_time: base
+        )
+
+      second =
+        Fixtures.appointment!(fixture,
+          professional_account_id: fixture.other_professional_id,
+          patient_profile_id: fixture.other_patient_id,
+          status: "cancelled",
+          start_time: DateTime.add(base, 1, :day)
+        )
+
+      third =
+        Fixtures.appointment!(fixture,
+          professional_account_id: fixture.other_professional_id,
+          status: "attended",
+          consultation_type_name: "Control",
+          start_time: DateTime.add(base, 2, :day)
+        )
+
+      %{first: first, second: second, third: third}
+    end
+
+    test "starts with the most recent appointment first and every row listed", %{
+      secretary: secretary,
+      first: first,
+      second: second,
+      third: third
+    } do
+      {:ok, view, _} = live(internal_conn(secretary), "/secretaria/agenda/historial")
+
+      assert has_element?(view, "#secretary-history-filters-sort option[selected][value='desc']")
+      assert history_ids(view) == [third.id, second.id, first.id]
+      assert has_element?(view, "#secretary-appointment-history", "3 registros")
+    end
+
+    test "combines filters, keeps the rest when one changes and clears them all", %{
+      fixture: fixture,
+      secretary: secretary,
+      first: first,
+      second: second,
+      third: third
+    } do
+      {:ok, view, _} = live(internal_conn(secretary), "/secretaria/agenda/historial")
+
+      filter(view, %{professional: fixture.other_professional_id})
+      assert history_ids(view) == [third.id, second.id]
+
+      filter(view, %{professional: fixture.other_professional_id, status: "attended"})
+      assert history_ids(view) == [third.id]
+
+      filter(view, %{
+        professional: fixture.other_professional_id,
+        status: "attended",
+        patient: fixture.patient_id,
+        consultation_type: "Control"
+      })
+
+      assert history_ids(view) == [third.id]
+
+      # The form posts every field, so clearing one keeps the others active.
+      filter(view, %{status: ""})
+      assert history_ids(view) == [third.id]
+
+      assert has_element?(
+               view,
+               "#secretary-history-filters-consultation-type option[selected][value='Control']"
+             )
+
+      filter(view, %{patient: "", consultation_type: ""})
+      assert history_ids(view) == [third.id, second.id]
+
+      filter(view, %{sort: "asc"})
+      assert history_ids(view) == [second.id, third.id]
+
+      assert has_element?(
+               view,
+               "#secretary-history-filters-professional option[selected][value='#{fixture.other_professional_id}']"
+             )
+
+      # Clearing removes every filter but keeps the chosen order.
+      view |> element("#secretary-history-filters-clear") |> render_click()
+      assert history_ids(view) == [first.id, second.id, third.id]
+      assert has_element?(view, "#secretary-history-filters-sort option[selected][value='asc']")
+      refute has_element?(view, "#secretary-history-filters-clear")
+    end
+
+    test "filters by an inclusive date range", %{
+      secretary: secretary,
+      second: second,
+      third: third
+    } do
+      {:ok, view, _} = live(internal_conn(secretary), "/secretaria/agenda/historial")
+
+      filter(view, %{from: "2026-11-03", to: "2026-11-04"})
+      assert history_ids(view) == [third.id, second.id]
+
+      filter(view, %{from: "2026-11-03", to: "2026-11-03"})
+      assert history_ids(view) == [second.id]
+    end
+
+    test "tells a no-match result apart from an empty history and keeps detail access", %{
+      fixture: fixture,
+      secretary: secretary,
+      third: third
+    } do
+      {:ok, view, _} = live(internal_conn(secretary), "/secretaria/agenda/historial")
+
+      filter(view, %{patient: fixture.other_patient_id, status: "attended"})
+
+      assert has_element?(
+               view,
+               "#secretary-history-no-matches[role='status']",
+               "Ningún turno coincide con los filtros"
+             )
+
+      refute has_element?(view, "#secretary-history-empty")
+      refute has_element?(view, "#secretary-history-error")
+
+      view |> element("#secretary-history-no-matches button", "Limpiar filtros") |> render_click()
+      view |> element("#history-view-turn-#{third.id}") |> render_click()
+      assert has_element?(view, "#turn-detail", "Detalle del turno")
+    end
+
+    test "professional history keeps its own scope, order and no filter controls", %{
+      professional: professional,
+      first: first
+    } do
+      {:ok, view, _} = live(internal_conn(professional), "/profesional/agenda/historial")
+
+      refute has_element?(view, "#secretary-history-filters")
+      refute has_element?(view, "form[phx-change='filter']")
+      assert has_element?(view, "#professional-history-appointment-#{first.id}")
+    end
+  end
+
+  defp filter(view, values) do
+    view
+    |> form("#secretary-history-filters")
+    |> render_change(%{filters: Map.new(values, fn {key, value} -> {key, to_string(value)} end)})
+  end
+
+  defp history_ids(view) do
+    ~r/id="secretary-history-appointment-(\d+)-wrapper"/
+    |> Regex.scan(render(view), capture: :all_but_first)
+    |> Enum.map(fn [id] -> String.to_integer(id) end)
+  end
+
   defp upcoming_start, do: DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.add(3600)
 
   defp internal_conn(principal) do
