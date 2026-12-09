@@ -93,9 +93,12 @@ La decisión acordada para #551 reemplaza la entrada directa «Reservar turno»:
 la navbar sólo muestra «Mis turnos» (`/paciente/turnos`), cuya pantalla incluye
 «Crear turno» en el encabezado. El asistente vive en `/paciente/turnos/crear`,
 con Mis turnos activo; las URLs de reserva anteriores redirigen allí conservando
-la consulta. El acceso exitoso por magic link, tanto en `/paciente/acceso/verificar`
-como en su entrada compatible `/access/verify`, lleva por defecto a `/paciente/turnos`.
-No se modifican identidad, permisos ni cierre de sesión.
+la consulta. El historial del Paciente vive en `/paciente/turnos/historial`, se
+abre desde el enlace «Ver historial» de Mis turnos y ofrece «Volver a Mis turnos»;
+no agrega una entrada a la navbar ni filtros o paginación. El acceso exitoso por
+magic link, tanto en `/paciente/acceso/verificar` como en su entrada compatible
+`/access/verify`, lleva por defecto a `/paciente/turnos`. No se modifican
+identidad, permisos ni cierre de sesión.
 Las referencias a «Mis turnos pendiente» y a la navbar de dos entradas en las
 secciones históricas siguientes describen #371, no el estado actual.
 

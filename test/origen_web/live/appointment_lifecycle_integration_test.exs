@@ -143,9 +143,15 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
     {:ok, patient_after_cancel, patient_html} =
       live(Helpers.patient_conn!(ctx.patient.profile.email), "/paciente/turnos")
 
-    assert has_element?(patient_after_cancel, "#patient-appointment-#{original.id}", "Cancelado")
-    assert patient_html =~ "Origen: Profesional"
-    assert patient_html =~ "Guardia reprogramada"
+    refute has_element?(patient_after_cancel, "#patient-appointment-#{original.id}")
+    refute patient_html =~ "Origen: Profesional"
+
+    {:ok, patient_history, patient_history_html} =
+      live(Helpers.patient_conn!(ctx.patient.profile.email), "/paciente/turnos/historial")
+
+    assert has_element?(patient_history, "#patient-appointment-#{original.id}", "Cancelado")
+    assert patient_history_html =~ "Origen: Profesional"
+    assert patient_history_html =~ "Guardia reprogramada"
 
     date_replacement =
       Helpers.book_as_patient!(ctx, ctx.patient, ctx.professional, ctx.replacement_date, "10:00")
@@ -326,10 +332,17 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
     {:ok, patient_view, patient_html} =
       live(Helpers.patient_conn!(ctx.other_patient.profile.email), "/paciente/turnos")
 
-    assert has_element?(patient_view, "#patient-appointment-#{cancelled.id}", "Cancelado")
+    refute has_element?(patient_view, "#patient-appointment-#{cancelled.id}")
+    refute patient_html =~ "Origen: Secretaría"
+
+    {:ok, patient_history_view, patient_history_html} =
+      live(Helpers.patient_conn!(ctx.other_patient.profile.email), "/paciente/turnos/historial")
+
+    assert has_element?(patient_history_view, "#patient-appointment-#{cancelled.id}", "Cancelado")
+    refute has_element?(patient_history_view, "#patient-appointment-#{no_show.id}")
+    assert patient_history_html =~ "Origen: Secretaría"
+    assert patient_history_html =~ "Cierre del centro"
     assert has_element?(patient_view, "#patient-appointment-#{no_show.id}", "Confirmado")
-    assert patient_html =~ "Origen: Secretaría"
-    assert patient_html =~ "Cierre del centro"
 
     {:ok, patient_history} =
       Booking.list_appointment_history(%{
@@ -388,8 +401,15 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
     {:ok, patient_view, patient_html} =
       live(Helpers.patient_conn!(ctx.patient.profile.email), "/paciente/turnos")
 
-    assert has_element?(patient_view, "#patient-appointment-#{expired.id}", "Vencido")
+    refute has_element?(patient_view, "#patient-appointment-#{expired.id}")
     assert has_element?(patient_view, "#patient-appointment-#{confirmed.id}", "Confirmado")
+
+    {:ok, initial_patient_history, initial_history_html} =
+      live(Helpers.patient_conn!(ctx.patient.profile.email), "/paciente/turnos/historial")
+
+    assert has_element?(initial_patient_history, "#patient-appointment-#{expired.id}", "Vencido")
+    refute has_element?(initial_patient_history, "#patient-appointment-#{confirmed.id}")
+    assert initial_history_html =~ "Vencido"
 
     before_patient_history =
       Booking.list_appointment_history(%{
@@ -424,9 +444,21 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
     assert Enum.map(secretary_history, & &1.id) == [expired.id, confirmed.id]
     assert Booking.list_appointment_history(ctx.administrator.session) == {:error, :unauthorized}
 
-    assert patient_html =~ "Vencido"
     refute patient_html =~ "D-1"
     refute patient_html =~ "WhatsApp"
+
+    {:ok, final_patient_history, final_history_html} =
+      live(Helpers.patient_conn!(ctx.patient.profile.email), "/paciente/turnos/historial")
+
+    assert has_element?(final_patient_history, "#patient-appointment-#{expired.id}", "Vencido")
+
+    assert has_element?(
+             final_patient_history,
+             "#patient-appointment-#{confirmed.id}",
+             "Cancelado"
+           )
+
+    assert final_history_html =~ "Cancelado"
   end
 
   defp audit_count(appointment_id, event) do
