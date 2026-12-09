@@ -96,10 +96,11 @@ defmodule OrigenWeb.AppointmentLifecycleIntegrationTest do
     {:ok, reloaded_patient, reloaded_html} =
       live(Helpers.patient_conn!(ctx.patient.profile.email), "/paciente/turnos")
 
-    assert has_element?(reloaded_patient, "#patient-appointment-#{appointment.id}", "Confirmado")
-    assert reloaded_html =~ "Historial de turnos"
+    card = "#pending-appointments-list #patient-appointment-#{appointment.id}"
+    assert has_element?(reloaded_patient, card, "Confirmado")
+    assert has_element?(reloaded_patient, "#{card} button[phx-click=cancel_appointment]")
     refute reloaded_html =~ "D-1"
-    assert reloaded_html =~ "Podés cancelar hasta antes del inicio, sin multa."
+    refute reloaded_html =~ "Podés cancelar hasta antes del inicio, sin multa."
   end
 
   test "professional cancellation requires a reason, preserves rejected state, and replacement is a new booking",
