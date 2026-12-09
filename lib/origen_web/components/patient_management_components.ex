@@ -190,8 +190,8 @@ defmodule OrigenWeb.Components.PatientManagementComponents do
             <.button
               type="button"
               id="cancel-link-access"
-              color="gray"
-              variant="ghost"
+              color="secondary"
+              variant="outline"
               size="sm"
               phx-click="cancel_access_action"
             >
@@ -259,8 +259,8 @@ defmodule OrigenWeb.Components.PatientManagementComponents do
             <.button
               type="button"
               id="cancel-replace-access"
-              color="gray"
-              variant="ghost"
+              color="secondary"
+              variant="outline"
               size="sm"
               phx-click="cancel_access_action"
             >

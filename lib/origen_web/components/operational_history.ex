@@ -37,7 +37,7 @@ defmodule OrigenWeb.Components.OperationalHistory do
           :if={@role == :secretary}
           type="button"
           phx-click="retry"
-          class="ml-2 font-semibold underline"
+          class="ml-2 font-semibold underline hover:text-red-950 hover:no-underline"
         >
           Reintentar
         </button>

@@ -280,6 +280,18 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
              "Paciente no identificado"
            )
 
+    assert has_element?(
+             view,
+             "#appointment-cancellation-form-#{requested.id} button[type=submit].pc-button--danger",
+             "Confirmar cancelación"
+           )
+
+    assert has_element?(
+             view,
+             "#appointment-cancellation-form-#{requested.id} button[type=button].pc-button--secondary-outline",
+             "Volver"
+           )
+
     html =
       view
       |> form("#appointment-cancellation-form-#{requested.id}", cancellation: %{reason: "   "})

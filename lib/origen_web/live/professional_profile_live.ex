@@ -127,7 +127,7 @@ defmodule OrigenWeb.ProfessionalProfileLive do
               link_type="a"
               to="/profesional/ajustes"
               icon="hero-arrow-left"
-              color="gray"
+              color="secondary"
               variant="outline"
             >
               Volver a Ajustes
@@ -238,7 +238,7 @@ defmodule OrigenWeb.ProfessionalProfileLive do
                       id="profile-cancel"
                       type="button"
                       phx-click="cancel_profile"
-                      color="gray"
+                      color="secondary"
                       variant="outline"
                     >
                       Cancelar

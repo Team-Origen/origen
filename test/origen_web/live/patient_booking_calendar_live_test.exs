@@ -282,6 +282,7 @@ defmodule OrigenWeb.PatientBookingCalendarLiveTest do
       advance_patient_booking(view)
       assert has_element?(view, "#slot-next[disabled]")
       assert has_element?(view, "#cancel-patient-booking[href='/paciente/turnos']")
+      assert has_element?(view, "#cancel-patient-booking[class~='whitespace-normal']")
 
       patient = %{
         patient_email: @email,
