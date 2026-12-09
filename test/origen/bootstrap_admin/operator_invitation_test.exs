@@ -180,18 +180,17 @@ defmodule Origen.BootstrapAdmin.OperatorInvitationTest do
     assert {:error, :invalid_invitation} = BootstrapAdmin.exchange(id, token, @key)
     refute Sessions.valid_session?(session)
 
-    assert ["administrator_recovery_started", "succeeded"] in
-             Repo.query!("SELECT event, result FROM audit_events").rows
+    assert ["administrator_recovery_started", "succeeded"] in Repo.query!(
+             "SELECT event, result FROM audit_events"
+           ).rows
   end
 
   test "the operator cannot reset or reissue credentials for another staff role" do
     %{rows: [[id]]} =
-      Repo.query!(
-        """
-        INSERT INTO internal_accounts (role, state, email)
-        VALUES ('professional', 'pending_activation', 'staff@example.test') RETURNING id
-        """
-      )
+      Repo.query!("""
+      INSERT INTO internal_accounts (role, state, email)
+      VALUES ('professional', 'pending_activation', 'staff@example.test') RETURNING id
+      """)
 
     for flag <- ["--account-id", "--recover-account-id"] do
       assert {:error, :account_not_found} = run(["--host", @host, flag, Integer.to_string(id)])

@@ -78,6 +78,7 @@ defmodule Origen.BootstrapAdmin.Account do
       case lock_administrator(account_id) do
         [["pending_activation"]] ->
           revoke_invitations!(account_id)
+
           invitation =
             Delivery.create_invitation(account_id, key, issued_by_ref, :invitation_reissue)
 

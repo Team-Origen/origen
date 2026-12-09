@@ -155,7 +155,8 @@ defmodule Origen.BootstrapAdmin.Invitation do
         ).rows
 
       case {account, invitation} do
-        {[[role, "pending_activation", current_email]], [[^account_id, expires_at, consumed_at, revoked_at]]}
+        {[[role, "pending_activation", current_email]],
+         [[^account_id, expires_at, consumed_at, revoked_at]]}
         when role in ["administrator", "professional", "secretary"] ->
           ensure_usable!(expires_at, consumed_at, revoked_at)
           authorize_activation!(role)

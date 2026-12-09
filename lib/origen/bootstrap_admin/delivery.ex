@@ -120,7 +120,8 @@ defmodule Origen.BootstrapAdmin.Delivery do
     do: append_audit!(Events.additional_admin_invited({:system, nil}, to_string(account_id)))
 
   defp audit_event!(:administrator_recovery, account_id),
-    do: append_audit!(Events.administrator_recovery_started({:system, nil}, to_string(account_id)))
+    do:
+      append_audit!(Events.administrator_recovery_started({:system, nil}, to_string(account_id)))
 
   defp audit_event!(:invitation_reissue, account_id),
     do: append_audit!(Events.reissue_allowed({:system, nil}, to_string(account_id)))

@@ -32,6 +32,7 @@ defmodule Origen.Audit.Events do
   def failed(actor, entity), do: build(actor, "operation_failed", entity, "failed")
 
   def bootstrap_allowed(actor, ref), do: lifecycle(actor, "bootstrap_admin", ref, "allowed")
+
   def additional_admin_invited(actor, ref),
     do: lifecycle(actor, "additional_admin_invited", ref, "succeeded")
 
