@@ -13,10 +13,16 @@ defmodule OrigenWeb.SecretaryAgendaLive do
 
   alias Origen.Appointments.Calendar, as: AppointmentCalendar
   alias Origen.Booking
+  alias OrigenWeb.AppointmentFilters
   alias OrigenWeb.Components.AgendaAttendance
+  alias OrigenWeb.Components.AppointmentFiltersForm
   alias OrigenWeb.Components.AppointmentState
 
   @lifecycle_statuses ~w(requested confirmed)
+
+  # Agenda keeps its daily navigation as the date filter and lists the day
+  # chronologically by default (#619).
+  @initial_sort "asc"
 
   defp secretary_identity(principal) do
     case Origen.Accounts.get_own_navigation_identity(principal) do
@@ -36,7 +42,10 @@ defmodule OrigenWeb.SecretaryAgendaLive do
          page_title: "Agenda del centro",
          date: organization_today(),
          appointments: [],
+         day_appointments: [],
          history: [],
+         filters: AppointmentFilters.defaults(@initial_sort),
+         filter_options: AppointmentFilters.options([]),
          history_error: nil,
          cancellation_appointment_id: nil,
          cancellation_reason: "",
@@ -83,6 +92,16 @@ defmodule OrigenWeb.SecretaryAgendaLive do
   end
 
   def handle_event("retry", _params, socket), do: {:noreply, load_history(socket)}
+
+  def handle_event("filter", %{"filters" => params}, socket) do
+    filters = AppointmentFilters.normalize(params, @initial_sort)
+    {:noreply, socket |> assign(filters: filters) |> assign_visible_appointments()}
+  end
+
+  def handle_event("clear_filters", _params, socket) do
+    filters = AppointmentFilters.defaults(socket.assigns.filters["sort"])
+    {:noreply, socket |> assign(filters: filters) |> assign_visible_appointments()}
+  end
 
   def handle_event("open_cancellation", %{"appointment_id" => id}, socket) do
     case parse_id(id) do
@@ -194,22 +213,47 @@ defmodule OrigenWeb.SecretaryAgendaLive do
 
     case Booking.list_appointment_history(socket.assigns.current_internal_session) do
       {:ok, history} ->
-        appointments = Enum.filter(history, &same_date?(&1.start_time, socket.assigns.date))
+        day_appointments =
+          Enum.filter(history, &same_date?(&1.start_time, socket.assigns.date))
+
+        options = AppointmentFilters.options(history)
 
         socket
         |> assign(
           history: history,
-          appointments: appointments,
+          day_appointments: day_appointments,
+          filter_options: options,
+          filters: AppointmentFilters.prune(socket.assigns.filters, options),
           history_error: nil,
           professional_names: professional_names()
         )
-        |> AgendaAttendance.refresh_timing(appointments, connected?(socket))
+        |> assign_visible_appointments()
 
       {:error, _reason} ->
         socket
-        |> assign(history: [], appointments: [], history_error: :unavailable)
+        |> assign(
+          history: [],
+          day_appointments: [],
+          appointments: [],
+          history_error: :unavailable
+        )
         |> AgendaAttendance.refresh_timing([], connected?(socket))
     end
+  end
+
+  # Filters only narrow the authorized day list already loaded; they never
+  # query or change appointments.
+  defp assign_visible_appointments(socket) do
+    appointments =
+      AppointmentFilters.apply(
+        socket.assigns.day_appointments,
+        socket.assigns.filters,
+        socket.assigns.organization_timezone
+      )
+
+    socket
+    |> assign(appointments: appointments)
+    |> AgendaAttendance.refresh_timing(appointments, connected?(socket))
   end
 
   defp professional_names do
@@ -374,6 +418,14 @@ defmodule OrigenWeb.SecretaryAgendaLive do
           </div>
         </section>
 
+        <AppointmentFiltersForm.filters
+          :if={is_nil(@history_error)}
+          id="secretary-agenda-filters"
+          filters={@filters}
+          options={@filter_options}
+          active={AppointmentFilters.active?(@filters)}
+        />
+
         <section
           :if={@history_error}
           id="secretary-agenda-history-error"
@@ -394,18 +446,32 @@ defmodule OrigenWeb.SecretaryAgendaLive do
               <h2 id="secretary-day-heading" class="text-lg font-semibold text-[#0A3847]">
                 Turnos del centro
               </h2>
-              <p class="text-sm text-stone-600">Todas las agendas, ordenadas por horario.</p>
+              <p class="text-sm text-stone-600">Todas las agendas, ordenadas por fecha y hora.</p>
             </div>
             <span class="text-xs text-stone-500">{length(@appointments)} registros</span>
           </div>
 
           <div
-            :if={@appointments == []}
+            :if={@day_appointments == []}
             id="secretary-agenda-empty"
             role="status"
             class="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600"
           >
             No hay turnos para esta fecha.
+          </div>
+
+          <div
+            :if={@appointments == [] and @day_appointments != []}
+            id="secretary-agenda-no-matches"
+            role="status"
+            class="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-sm text-stone-600"
+          >
+            Ningún turno coincide con los filtros seleccionados. Ajustalos o
+            <button
+              type="button"
+              phx-click="clear_filters"
+              class="font-semibold underline hover:no-underline"
+            >Limpiar filtros</button>
           </div>
 
           <div :if={@appointments != []} id="secretary-agenda-list" class="space-y-3">
