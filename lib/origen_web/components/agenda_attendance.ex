@@ -158,10 +158,12 @@ defmodule OrigenWeb.Components.AgendaAttendance do
       "rounded-md border border-amber-300 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2"
 
   defp action_class(:attended, true, :secretary),
-    do: "rounded-md border border-emerald-300 px-3 py-2 text-xs font-semibold text-emerald-800"
+    do:
+      "rounded-md border border-emerald-300 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2"
 
   defp action_class(:no_show, true, :secretary),
-    do: "rounded-md border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800"
+    do:
+      "rounded-md border border-amber-300 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2"
 
   defp action_class(_outcome, false, :professional),
     do:

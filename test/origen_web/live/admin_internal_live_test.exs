@@ -756,6 +756,8 @@ defmodule OrigenWeb.AdminInternalLiveTest do
       conn = put_user_in_session(conn, %{id: 1, role: :administrator})
       {:ok, view, _html} = live(conn, ~p"/administrador/cuentas")
 
+      assert has_element?(view, "#reactivate-account-104.pc-button--secondary-outline")
+
       html =
         view
         |> element("#reactivate-account-104")
@@ -772,11 +774,14 @@ defmodule OrigenWeb.AdminInternalLiveTest do
       conn = put_user_in_session(conn, %{id: 1, role: :administrator})
       {:ok, view, _html} = live(conn, ~p"/administrador/cuentas")
 
+      assert has_element?(view, "#open-edit-account-101.pc-button--secondary-outline")
+
       view
       |> element("#open-edit-account-101")
       |> render_click()
 
       assert has_element?(view, "#edit-account-form-101")
+      assert has_element?(view, "#cancel-edit-account-101.pc-button--secondary-outline")
 
       view
       |> element("#cancel-edit-account-101")

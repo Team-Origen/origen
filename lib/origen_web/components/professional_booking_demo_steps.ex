@@ -90,14 +90,15 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
         ]}
       >
         <div class="min-w-0 break-words">{render_slot(@inner_block, item)}</div>
-        <button
+        <.button
           id={"#{@id_prefix}-#{item.id}"}
           type="button"
+          color="secondary"
+          variant="outline"
           phx-click={@select_event}
           phx-value-id={item.id}
           aria-pressed={to_string(item.id == @selected_id)}
-          class="rounded-lg border border-[#0A3847] px-4 py-2 text-sm font-semibold text-black"
-        >Elegir</button>
+        >Elegir</.button>
       </li>
     </ul>
     """
@@ -353,42 +354,44 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
         end}
       </p>
       <footer class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4">
-        <button
+        <.button
           :if={is_nil(@result)}
           type="button"
+          color="secondary"
+          variant="outline"
           phx-click="go_booking_step"
           phx-value-step="3"
-          class="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700"
-        >Volver</button>
-        <button
+        >Volver</.button>
+        <.button
           :if={is_nil(@result) and @demo}
           id="simulate-booking"
           type="button"
+          color="primary"
           phx-click="simulate_booking"
           phx-disable-with="Simulando…"
-          class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white"
-        >Simular confirmación</button>
-        <button
+        >Simular confirmación</.button>
+        <.button
           :if={is_nil(@result) and not @demo}
           id="confirm-booking"
           type="button"
+          color="primary"
           phx-click="confirm_booking"
           phx-disable-with="Confirmando…"
           disabled={@disabled}
-          class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-300"
-        >Confirmar turno</button>
-        <.link
+        >Confirmar turno</.button>
+        <.button
           :if={@result}
           id="booking-return-agenda"
-          navigate={
+          color="primary"
+          link_type="live_redirect"
+          to={
             cond do
               @professional -> ~p"/paciente/turnos"
               @demo -> ~p"/profesional/agenda"
               true -> ~p"/profesional/agenda?date=#{@date}"
             end
           }
-          class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white"
-        >{if @professional, do: "Volver a mis turnos", else: "Volver a mi agenda"}</.link>
+        >{if @professional, do: "Volver a mis turnos", else: "Volver a mi agenda"}</.button>
       </footer>
     </section>
     """
@@ -401,19 +404,20 @@ defmodule OrigenWeb.ProfessionalBookingDemoSteps do
   defp actions(assigns) do
     ~H"""
     <footer class="mt-6 flex items-center justify-between gap-3 border-t border-stone-200 pt-4">
-      <button
+      <.button
         type="button"
+        color="secondary"
+        variant="outline"
         phx-click="go_booking_step"
         phx-value-step={@previous}
-        class="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700"
-      >Volver</button>
-      <button
+      >Volver</.button>
+      <.button
         id={@next_id}
         type="button"
+        color="primary"
         phx-click="next_booking_step"
         disabled={@disabled}
-        class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500"
-      >Continuar</button>
+      >Continuar</.button>
     </footer>
     """
   end

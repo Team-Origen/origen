@@ -843,7 +843,7 @@ defmodule OrigenWeb.AdminInternalLive do
                   id={"open-edit-account-#{account.id}"}
                   type="button"
                   size="sm"
-                  color="gray"
+                  color="secondary"
                   variant="outline"
                   phx-click="open_edit_account"
                   phx-value-id={account.id}
@@ -882,7 +882,7 @@ defmodule OrigenWeb.AdminInternalLive do
                   id={"reactivate-account-#{account.id}"}
                   type="button"
                   size="sm"
-                  color="primary"
+                  color="secondary"
                   variant="outline"
                   phx-click="reactivate_account"
                   phx-value-id={account.id}
@@ -926,8 +926,8 @@ defmodule OrigenWeb.AdminInternalLive do
                     id={"cancel-edit-account-#{account.id}"}
                     type="button"
                     size="sm"
-                    color="gray"
-                    variant="ghost"
+                    color="secondary"
+                    variant="outline"
                     phx-click="cancel_edit_account"
                   >
                     Cancelar

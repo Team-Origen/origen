@@ -43,8 +43,11 @@ defmodule OrigenWeb.PaymentIntegrationLiveTest do
       assert Decimal.equal?(paid.paid_amount_ars, "80.00")
       assert {:ok, [action]} = Booking.list_payment_actions(principal, id)
 
+      assert has_element?(view, "#payment-revert-#{id}.pc-button--secondary-outline")
       view |> element("#payment-revert-#{id}") |> render_click()
       assert has_element?(view, "#payment-revert-confirmation-#{id}")
+      assert has_element?(view, "#payment-revert-confirm-#{id}.pc-button--primary")
+      assert has_element?(view, "#payment-revert-cancel-#{id}.pc-button--secondary-outline")
       refute has_element?(view, "#payment-revert-confirmation-#{id} textarea")
       view |> element("#payment-revert-cancel-#{id}") |> render_click()
       assert {:ok, ^paid} = Booking.get_payment(principal, id)

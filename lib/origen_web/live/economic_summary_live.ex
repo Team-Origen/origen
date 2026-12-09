@@ -499,7 +499,7 @@ defmodule OrigenWeb.EconomicSummaryLive do
               phx-click="toggle_professionals"
               aria-expanded={to_string(@professional_options_open)}
               aria-controls="professional-options"
-              class="flex w-full items-center gap-3 rounded-control border border-accent-300 bg-accent-100 px-3 py-3 text-left focus-visible:ring-2 focus-visible:ring-primary-500"
+              class="flex w-full items-center gap-3 rounded-control border border-accent-300 bg-accent-100 px-3 py-3 text-left hover:bg-accent-200 focus-visible:ring-2 focus-visible:ring-primary-500"
             >
               <span
                 :if={@selected_professional != ""}

@@ -466,13 +466,15 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
             <p class="text-sm font-medium text-stone-500">Mis turnos</p>
             <h1 class="text-2xl font-bold text-black">Crear turno</h1>
           </div>
-          <.link
+          <.button
             id="cancel-patient-booking"
-            navigate={~p"/paciente/turnos"}
-            class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700"
+            color="secondary"
+            variant="outline"
+            link_type="live_redirect"
+            to={~p"/paciente/turnos"}
           >
             Cancelar y volver a mis turnos
-          </.link>
+          </.button>
         </header>
 
         <ProfessionalBookingDemoSteps.progress
@@ -544,13 +546,13 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
             </ProfessionalBookingDemoSteps.selection_list>
           </div>
           <footer class="mt-6 flex justify-end border-t border-stone-200 pt-4">
-            <button
+            <.button
               id="professional-next"
               type="button"
+              color="primary"
               phx-click="next_booking_step"
               disabled={is_nil(@prof_id)}
-              class="rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500"
-            >Continuar</button>
+            >Continuar</.button>
           </footer>
         </section>
 
@@ -614,8 +616,9 @@ defmodule OrigenWeb.PatientBookingCalendarLive do
           <button
             :if={@booking_result}
             id="book-another"
+            type="button"
             phx-click="clear_slot"
-            class="mt-4 text-sm font-semibold text-[#0A3847] underline"
+            class="mt-4 text-sm font-semibold text-primary-700 underline hover:text-primary-500 hover:no-underline"
           >Reservar otro turno</button>
         </div>
       </div>
