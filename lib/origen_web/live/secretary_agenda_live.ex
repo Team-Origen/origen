@@ -216,11 +216,14 @@ defmodule OrigenWeb.SecretaryAgendaLive do
         day_appointments =
           Enum.filter(history, &same_date?(&1.start_time, socket.assigns.date))
 
+        options = AppointmentFilters.options(history)
+
         socket
         |> assign(
           history: history,
           day_appointments: day_appointments,
-          filter_options: AppointmentFilters.options(history),
+          filter_options: options,
+          filters: AppointmentFilters.prune(socket.assigns.filters, options),
           history_error: nil,
           professional_names: professional_names()
         )

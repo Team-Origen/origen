@@ -178,6 +178,56 @@ defmodule OrigenWeb.AppointmentFiltersTest do
     end
   end
 
+  describe "prune/2" do
+    test "drops selected values that are no longer among the options and keeps the rest" do
+      options = AppointmentFilters.options(rows())
+
+      current =
+        filters(
+          %{
+            "professional" => "2",
+            "patient" => "99",
+            "consultation_type" => "Gone",
+            "status" => "requested",
+            "from" => "2026-12-01"
+          },
+          "desc"
+        )
+
+      assert AppointmentFilters.prune(current, options) ==
+               filters(%{"professional" => "2", "from" => "2026-12-01"}, "desc")
+    end
+  end
+
+  describe "options/1 labels" do
+    test "sorts labels ignoring accents and case" do
+      options =
+        AppointmentFilters.options([
+          row(1, professional_account_id: 1, professional_name: "Gómez Ana"),
+          row(2, professional_account_id: 2, professional_name: "Álvarez Luis"),
+          row(3, professional_account_id: 3, professional_name: "díaz Sol")
+        ])
+
+      assert Enum.map(options.professionals, &elem(&1, 0)) ==
+               ["Álvarez Luis", "díaz Sol", "Gómez Ana"]
+    end
+
+    test "numbers repeated labels so each option stays distinguishable" do
+      options =
+        AppointmentFilters.options([
+          row(1, patient_profile_id: 12, patient_name: "Paciente no identificado"),
+          row(2, patient_profile_id: 10, patient_name: "Juan Pérez"),
+          row(3, patient_profile_id: 11, patient_name: "Paciente no identificado")
+        ])
+
+      assert options.patients == [
+               {"Juan Pérez", "10"},
+               {"Paciente no identificado (1)", "11"},
+               {"Paciente no identificado (2)", "12"}
+             ]
+    end
+  end
+
   describe "options/1" do
     test "derives sorted, unique options only from the loaded rows" do
       options = AppointmentFilters.options(rows())

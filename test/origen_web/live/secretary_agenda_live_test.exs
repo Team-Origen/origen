@@ -777,6 +777,29 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       assert agenda_ids(view) == [third.id, second.id, first.id]
     end
 
+    test "drops a status filter whose last matching appointment changed state", %{
+      conn: conn,
+      first: first,
+      second: second,
+      third: third
+    } do
+      {:ok, view, _} = live(conn, @path)
+      select_day(view, first)
+
+      filter(view, %{status: "requested"})
+      assert agenda_ids(view) == [second.id]
+
+      view |> element("#cancel-appointment-#{second.id}") |> render_click()
+
+      view
+      |> form("#appointment-cancellation-form-#{second.id}", cancellation: %{reason: "Test"})
+      |> render_submit()
+
+      refute has_element?(view, "#secretary-agenda-filters-status option[value='requested']")
+      refute has_element?(view, "#secretary-agenda-filters-clear")
+      assert agenda_ids(view) == [first.id, second.id, third.id]
+    end
+
     test "reports no matches apart from an empty day and keeps the actions", %{
       conn: conn,
       fixture: fixture,

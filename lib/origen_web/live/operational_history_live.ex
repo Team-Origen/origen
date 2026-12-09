@@ -97,11 +97,14 @@ defmodule OrigenWeb.OperationalHistoryLive do
   defp load_history(socket) do
     case Booking.list_appointment_history(socket.assigns.current_internal_session) do
       {:ok, history} ->
+        options = filter_options(socket.assigns.role, history)
+
         socket
         |> assign(
           history: history,
           history_error: nil,
-          filter_options: filter_options(socket.assigns.role, history)
+          filter_options: options,
+          filters: AppointmentFilters.prune(socket.assigns.filters, options)
         )
         |> apply_filters()
 

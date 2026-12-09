@@ -37,6 +37,27 @@ defmodule OrigenWeb.AppointmentFilters do
     Map.put(filters, "sort", if(sort in @sort_values, do: sort, else: default_sort))
   end
 
+  @doc """
+  Clears selected values that are no longer among `options`, for example after
+  a reload removes the last row with that status, so no filter stays active
+  behind a selector that shows "Todos". Dates and order are kept.
+  """
+  @spec prune(filters(), map()) :: filters()
+  def prune(filters, options) do
+    allowed = %{
+      "professional" => values(options.professionals),
+      "patient" => values(options.patients),
+      "consultation_type" => options.consultation_types,
+      "status" => values(options.statuses)
+    }
+
+    Enum.reduce(allowed, filters, fn {key, values}, acc ->
+      if Map.get(acc, key, "") in ["" | values], do: acc, else: Map.put(acc, key, "")
+    end)
+  end
+
+  defp values(pairs), do: Enum.map(pairs, &elem(&1, 1))
+
   @doc "True when any filter other than the order is set."
   @spec active?(filters()) :: boolean()
   def active?(filters), do: Enum.any?(@filter_keys, &(Map.get(filters, &1, "") != ""))
@@ -74,7 +95,7 @@ defmodule OrigenWeb.AppointmentFilters do
         |> Enum.map(& &1.consultation_type_name)
         |> Enum.reject(&blank?/1)
         |> Enum.uniq()
-        |> Enum.sort(),
+        |> Enum.sort_by(&sort_key/1),
       statuses:
         labelled(rows, fn row -> {AppointmentState.lifecycle_label(row.status), row.status} end)
     }
@@ -86,7 +107,41 @@ defmodule OrigenWeb.AppointmentFilters do
     |> Enum.reject(fn {_label, value} -> blank?(value) end)
     |> Enum.map(fn {label, value} -> {to_string(label), to_param(value)} end)
     |> Enum.uniq_by(fn {_label, value} -> value end)
-    |> Enum.sort()
+    |> Enum.sort_by(fn {label, value} -> {sort_key(label), value_key(value)} end)
+    |> number_repeated_labels()
+  end
+
+  # Labels that repeat (e.g. several "Paciente no identificado") get an ordinal
+  # suffix so options stay distinguishable without exposing internal ids.
+  defp number_repeated_labels(pairs) do
+    counts = Enum.frequencies_by(pairs, &elem(&1, 0))
+
+    {numbered, _seen} =
+      Enum.map_reduce(pairs, %{}, fn {label, value}, seen ->
+        if counts[label] > 1 do
+          n = Map.get(seen, label, 0) + 1
+          {{"#{label} (#{n})", value}, Map.put(seen, label, n)}
+        else
+          {{label, value}, seen}
+        end
+      end)
+
+    numbered
+  end
+
+  # Accent- and case-insensitive key, so "Álvarez" sorts before "Gómez".
+  defp sort_key(label) do
+    label
+    |> :unicode.characters_to_nfd_binary()
+    |> String.replace(~r/\p{Mn}/u, "")
+    |> String.downcase()
+  end
+
+  defp value_key(value) do
+    case Integer.parse(value) do
+      {int, ""} -> {0, int, value}
+      _ -> {1, 0, value}
+    end
   end
 
   defp matches?(_value, ""), do: true
