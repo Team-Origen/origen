@@ -145,7 +145,7 @@ Las decisiones visuales e inicios por rol registrados en `NAVIGATION_DECISIONS.m
 
 ## Cuenta e ingreso del Paciente (#371)
 
-Después de consumir correctamente un magic link, tanto `/paciente/acceso/verificar` como su entrada compatible `/access/verify` llevan al recorrido real de reserva, actualmente `/paciente/turnos/crear` (#551). Mis turnos ya está implementado en `/paciente/turnos`: su encabezado contiene «Crear turno», incluso cuando hay turnos o falla la carga del historial. La navbar de Paciente sólo ofrece «Mis turnos»; crear conserva esa sección activa.
+Después de consumir correctamente un magic link, tanto `/paciente/acceso/verificar` como su entrada compatible `/access/verify` llevan por defecto a Mis turnos en `/paciente/turnos`. Su encabezado contiene «Crear turno», incluso cuando hay turnos o falla la carga del historial, y ese enlace abre el asistente en `/paciente/turnos/crear` (#551). La navbar de Paciente sólo ofrece «Mis turnos»; crear conserva esa sección activa.
 
 ### Asistente de reserva de Paciente (#551)
 

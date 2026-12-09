@@ -186,7 +186,7 @@ defmodule OrigenWeb.PatientBookingRealDatabaseTimezoneFlowTest do
     assert {:ok, :delivered} = PatientAccess.request_magic_link(email)
     token = receive_magic_token!(email)
     conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{token}")
-    assert redirected_to(conn) == ~p"/paciente/turnos/crear"
+    assert redirected_to(conn) == ~p"/paciente/turnos"
     assert get_session(conn, :patient_email) == email
     conn
   end
