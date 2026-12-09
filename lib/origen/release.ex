@@ -49,7 +49,7 @@ defmodule Origen.Release do
   end
 
   @doc """
-  Creates the first pending Administrator and prints its activation link.
+  Issues an Administrator invitation and prints its activation link.
 
   Invoked by `rel/overlays/bin/issue_admin_invitation`. Refuses unless
   `ORIGEN_OPERATOR_INVITATION_ENABLED=true`; see

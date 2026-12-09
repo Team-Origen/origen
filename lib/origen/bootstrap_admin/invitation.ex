@@ -127,7 +127,8 @@ defmodule Origen.BootstrapAdmin.Invitation do
 
   `credentials` may carry an optional `:email`: the sign-in email the first
   Administrator chooses at activation. It is normalized and must be unused by
-  any other internal account; otherwise the invitation is left unconsumed.
+  any other internal account. If the account already has an email, the supplied
+  address must match it. A rejected email leaves the invitation unconsumed.
   """
   @spec activate_bound(integer(), integer(), map()) :: {:ok, map()} | {:error, atom()}
   def activate_bound(
@@ -140,7 +141,7 @@ defmodule Origen.BootstrapAdmin.Invitation do
     Repo.transaction(fn ->
       account =
         Repo.query!(
-          "SELECT role, state FROM internal_accounts WHERE id = $1 FOR UPDATE",
+          "SELECT role, state, email FROM internal_accounts WHERE id = $1 FOR UPDATE",
           [account_id]
         ).rows
 
@@ -154,11 +155,12 @@ defmodule Origen.BootstrapAdmin.Invitation do
         ).rows
 
       case {account, invitation} do
-        {[[role, "pending_activation"]], [[^account_id, expires_at, consumed_at, revoked_at]]}
+        {[[role, "pending_activation", current_email]], [[^account_id, expires_at, consumed_at, revoked_at]]}
         when role in ["administrator", "professional", "secretary"] ->
           ensure_usable!(expires_at, consumed_at, revoked_at)
           authorize_activation!(role)
-          email = activation_email!(credentials, account_id)
+          bound_email = if role == "administrator", do: current_email
+          email = activation_email!(credentials, account_id, bound_email)
 
           Repo.query!(
             "UPDATE internal_account_invitations SET consumed_at = clock_timestamp() WHERE id = $1",
@@ -288,16 +290,18 @@ defmodule Origen.BootstrapAdmin.Invitation do
     end
   end
 
-  defp activation_email!(%{email: raw}, account_id) do
+  defp activation_email!(%{email: raw}, account_id, current_email) do
     with {:ok, email} <- Accounts.normalize_internal_email(raw),
+         true <- is_nil(current_email) or current_email == email,
          :ok <- Accounts.internal_email_available(email, account_id) do
       email
     else
+      false -> Repo.rollback(:invalid_email)
       {:error, reason} -> Repo.rollback(reason)
     end
   end
 
-  defp activation_email!(_credentials, _account_id), do: nil
+  defp activation_email!(_credentials, _account_id, _current_email), do: nil
 
   defp persist_email!(account_id, email) do
     Repo.query!(

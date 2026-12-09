@@ -1,6 +1,6 @@
 defmodule Origen.BootstrapAdmin.OperatorInvitation do
   @moduledoc """
-  Operator command that creates the first pending Administrator and returns its
+  Operator command that issues an Administrator invitation and returns its
   one-time activation link, for an installation without email delivery.
 
   It is a simplified alternative to the two-person approval flow: the operator
@@ -14,16 +14,25 @@ defmodule Origen.BootstrapAdmin.OperatorInvitation do
     * a first issue only succeeds while no Administrator exists;
     * `--account-id` reissues for a still-pending account and revokes its previous
       invitation; an active account is refused;
+    * `--additional` invites another Administrator after the initial bootstrap;
+    * `--recover-account-id` resets the indicated active Administrator's credentials
+      and revokes its sessions before issuing a new activation link;
     * the issuance and the operator handoff are written to the audit log, and the
       invitation is revoked if the handoff cannot be audited.
   """
 
+  alias Origen.AcademicDemo
   alias Origen.Audit.{Events, Writer}
   alias Origen.BootstrapAdmin.{Account, Delivery}
 
   @enable_var "ORIGEN_OPERATOR_INVITATION_ENABLED"
   @issued_by_ref "operator_cli"
-  @switches [host: :string, account_id: :integer]
+  @switches [
+    host: :string,
+    account_id: :integer,
+    additional: :boolean,
+    recover_account_id: :integer
+  ]
   @host_pattern ~r/\A(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}\z/
   @activation_path "/administrador/activar"
 
@@ -55,7 +64,7 @@ defmodule Origen.BootstrapAdmin.OperatorInvitation do
     with :ok <- enabled(env),
          {:ok, parsed} <- parse(args),
          :ok <- valid_key(key),
-         {:ok, invitation} <- issue(parsed[:account_id], key) do
+         {:ok, invitation} <- issue(parsed, %{verifier_key: key, issued_by_ref: @issued_by_ref}) do
       hand_off(invitation, parsed.host, audit)
     end
   end
@@ -72,7 +81,7 @@ defmodule Origen.BootstrapAdmin.OperatorInvitation do
     names = for "--" <> name <- args, do: name |> String.split("=", parts: 2) |> hd()
 
     if rest == [] and invalid == [] and Enum.uniq(names) == names and
-         valid_host?(parsed[:host]) and valid_account_id?(parsed[:account_id]) do
+         valid_host?(parsed[:host]) and valid_operation?(parsed) do
       {:ok, parsed}
     else
       {:error, :invalid_arguments}
@@ -82,17 +91,36 @@ defmodule Origen.BootstrapAdmin.OperatorInvitation do
   defp valid_host?(host) when is_binary(host), do: Regex.match?(@host_pattern, host)
   defp valid_host?(_host), do: false
 
-  defp valid_account_id?(nil), do: true
+  defp valid_operation?(parsed) do
+    case Map.drop(parsed, [:host]) do
+      %{account_id: id} = operation when map_size(operation) == 1 ->
+        valid_account_id?(id)
+
+      %{recover_account_id: id} = operation when map_size(operation) == 1 ->
+        valid_account_id?(id)
+
+      %{additional: true} = operation when map_size(operation) == 1 ->
+        true
+
+      operation ->
+        map_size(operation) == 0
+    end
+  end
+
   defp valid_account_id?(id), do: is_integer(id) and id > 0
 
   defp valid_key(key) when is_binary(key) and byte_size(key) >= 32, do: :ok
   defp valid_key(_key), do: {:error, :invalid_verifier_key}
 
-  defp issue(nil, key),
-    do: Account.issue_first(%{verifier_key: key, issued_by_ref: @issued_by_ref})
+  defp issue(%{recover_account_id: id}, options) do
+    if AcademicDemo.password_only?(),
+      do: {:error, :recovery_requires_totp},
+      else: Account.recover(id, options)
+  end
 
-  defp issue(account_id, key),
-    do: Account.reissue_first(account_id, %{verifier_key: key, issued_by_ref: @issued_by_ref})
+  defp issue(%{additional: true}, options), do: Account.issue_additional(options)
+  defp issue(%{account_id: id}, options), do: Account.reissue_first(id, options)
+  defp issue(_parsed, options), do: Account.issue_first(options)
 
   defp hand_off(invitation, host, audit) do
     case audit.(invitation.invitation_id) do

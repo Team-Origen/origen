@@ -84,9 +84,33 @@ If the link expires or is lost before activation, issue a new one for the same p
 docker run --rm --env-file ~/origen-ops.env origen:ops /app/bin/issue_admin_invitation --host origen-4kju.onrender.com --account-id <id>
 ```
 
-Once the account is `active`, the command refuses (`administrator_active`); further staff accounts are created by the Administrator from the app.
+Once the account is `active`, `--account-id` refuses (`administrator_active`). An Administrator creates professional and secretary accounts from the app.
 
 If it fails with `audit_unavailable`, the account was created but the link was not printed and was revoked, because the handoff could not be audited. The error names the pending account id: run the command again with `--account-id <id>`.
+
+## Invite another Administrator or recover access
+
+Run the operator command from the same protected environment used for the first
+Administrator. Verify the account holder's identity before handing over an
+activation link. Deliver each link privately to its intended holder.
+
+- To invite another Administrator, use `--additional` with the deployment host.
+  The new Administrator opens the link and chooses their own email and credentials.
+- To recover an active Administrator, turn off academic password-only mode in the
+  web service and the operator environment before starting. Use
+  `--recover-account-id <id>` with the deployment host. Use the account ID recorded
+  at invitation time or locate it by email in `internal_accounts`, matching
+  `role = 'administrator'`. Recovery preserves the account ID and existing email,
+  revokes existing sessions, and requires activation with a new password and TOTP
+  enrollment. When the activation form asks for an email, enter the account's
+  current address. A legacy account without an address can set one.
+- If either link expires while the account is still pending, reissue it with
+  `--account-id <id>` as above.
+
+```bash
+docker run --rm --env-file ~/origen-ops.env origen:ops /app/bin/issue_admin_invitation --host origen.example.org --additional
+docker run --rm --env-file ~/origen-ops.env origen:ops /app/bin/issue_admin_invitation --host origen.example.org --recover-account-id 42
+```
 
 ## Academic demo mode (password only)
 
@@ -100,7 +124,7 @@ With the mode on:
 - Activating an account (`/activar` for staff, `/administrador/activar` for the first Administrator) asks only for the password and its confirmation (at least 12 characters). The app still generates and stores an encrypted TOTP secret, because the database requires one for every active account, but it does not show the QR code or ask for a code.
 - Patients and the patient magic link are not affected.
 
-Turning the mode off later restores TOTP on the next sign-in, but accounts activated in demo mode never saw their QR code, so those holders cannot produce a code. Recreate those accounts (or reissue their invitations) after turning the mode off.
+Turning the mode off later restores TOTP on the next sign-in, but accounts activated in demo mode never saw their QR code, so those holders cannot produce a code. Use the operator recovery flow above for Administrators. Professional and secretary accounts still require reactivation through an enrollment flow.
 
 ### Accounts for the professors
 

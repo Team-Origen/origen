@@ -517,20 +517,8 @@ defmodule Origen.Accounts do
       when (is_binary(identifier) or is_integer(identifier)) and is_binary(password) and
              is_binary(totp_code) do
     case authenticate_credentials(identifier, password, totp_code, opts) do
-      {:ok, account} ->
-        if Keyword.get(opts, :create_session, true) do
-          session_opts = Keyword.get(opts, :session_opts, [])
-
-          case Sessions.create_session(account.id, session_opts) do
-            {:ok, %{token: token, session: session}} ->
-              {:ok, %{account: account, token: token, session: session}}
-
-            {:error, _reason} ->
-              {:error, :unauthenticated}
-          end
-        else
-          {:ok, %{account: account}}
-        end
+      {:ok, result} ->
+        result
 
       {:error, {:unauthenticated, maybe_account_id}} ->
         record_audit_failure(maybe_account_id)
@@ -548,7 +536,8 @@ defmodule Origen.Accounts do
     Repo.transaction(fn ->
       case lock_and_fetch_account(identifier) do
         {:ok, account} ->
-          validate_account(account, password, totp_code, opts)
+          authenticated = validate_account(account, password, totp_code, opts)
+          create_authenticated_session(authenticated, opts)
 
         {:error, :not_found} ->
           Argon2.no_user_verify()
@@ -559,6 +548,22 @@ defmodule Origen.Accounts do
       {:ok, account} -> {:ok, account}
       {:error, {:unauthenticated, maybe_id}} -> {:error, {:unauthenticated, maybe_id}}
       _ -> {:error, {:unauthenticated, nil}}
+    end
+  end
+
+  # Keep the account lock until the session is written so a concurrent
+  # credential reset cannot miss a session authenticated with the old password.
+  defp create_authenticated_session(account, opts) do
+    if Keyword.get(opts, :create_session, true) do
+      case Sessions.create_session(account.id, Keyword.get(opts, :session_opts, [])) do
+        {:ok, %{token: token, session: session}} ->
+          {:ok, %{account: account, token: token, session: session}}
+
+        {:error, _reason} ->
+          {:error, :unauthenticated}
+      end
+    else
+      {:ok, %{account: account}}
     end
   end
 
