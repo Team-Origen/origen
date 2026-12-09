@@ -11,6 +11,17 @@ alcance, estado y límite temporal en cada operación.
   `Origen.Booking.list_appointment_history/2` cada vez que se ingresa a la
   pantalla. Incluye `requested`, `confirmed`, `expired`, `cancelled`,
   `attended` y `no_show`.
+- La pantalla separa los registros propios en «Consultas pendientes» e
+  «Historial de consultas» sin duplicarlos y conserva el orden original dentro
+  de cada sección. La clasificación acordada usa la instantánea de reloj de la
+  pantalla: «Consultas pendientes» contiene solicitudes (`requested`) y
+  confirmados (`confirmed`) cuyo inicio todavía no llegó; «Historial de
+  consultas» contiene los demás estados, incluidos los confirmados desde la
+  hora de inicio (inclusive), los confirmados pasados sin asistencia registrada
+  y los cancelados aunque su fecha sea futura.
+- Las tarjetas de ambas secciones no muestran números de turno en sus textos y
+  presentan el profesional con el formato «Profesional: Nombre». Los
+  identificadores internos de las tarjetas y de las operaciones no cambian.
 - La navegación de Paciente usa la navbar compartida de `RoleNavigation`, con
   «Mis turnos» como única sección. El botón «Crear turno» del encabezado de
   `/paciente/turnos` abre `/paciente/turnos/crear`, incluso con historial existente

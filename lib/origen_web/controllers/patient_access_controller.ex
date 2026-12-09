@@ -22,7 +22,7 @@ defmodule OrigenWeb.PatientAccessController do
         |> put_session(@session_key, email)
         |> put_session(:patient_authenticated_at, DateTime.to_iso8601(DateTime.utc_now()))
         |> put_flash(:info, "Acceso verificado exitosamente.")
-        |> redirect(to: ~p"/paciente/turnos/crear")
+        |> redirect(to: ~p"/paciente/turnos")
 
       {:error, :invalid_or_expired} ->
         conn

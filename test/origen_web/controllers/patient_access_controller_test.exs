@@ -83,7 +83,9 @@ defmodule OrigenWeb.PatientAccessControllerTest do
   end
 
   describe "GET /paciente/acceso/verificar" do
-    test "authenticates session and redirects to reservation on valid token", %{conn: conn} do
+    test "authenticates session and redirects to patient appointments on valid token", %{
+      conn: conn
+    } do
       assert {:ok, :delivered} = PatientAccess.request_magic_link(@valid_email)
 
       raw_token =
@@ -97,7 +99,7 @@ defmodule OrigenWeb.PatientAccessControllerTest do
 
       conn = get(conn, ~p"/paciente/acceso/verificar?token=#{raw_token}")
 
-      assert redirected_to(conn) == ~p"/paciente/turnos/crear"
+      assert redirected_to(conn) == ~p"/paciente/turnos"
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Acceso verificado exitosamente"
       assert get_session(conn, :patient_email) == @valid_email
 
@@ -105,6 +107,26 @@ defmodule OrigenWeb.PatientAccessControllerTest do
       conn2 = build_conn() |> get(~p"/paciente/acceso/verificar?token=#{raw_token}")
       assert redirected_to(conn2) == ~p"/paciente/acceso"
       assert Phoenix.Flash.get(conn2.assigns.flash, :error) =~ "inválido o ha expirado"
+    end
+
+    test "authenticates session through the compatible endpoint and redirects to patient appointments",
+         %{conn: conn} do
+      assert {:ok, :delivered} = PatientAccess.request_magic_link(@valid_email)
+
+      raw_token =
+        receive do
+          {:email, email} ->
+            [_, token] = Regex.run(~r/token=([^"&]+)/, email.html_body)
+            URI.decode_www_form(token)
+        after
+          1000 -> flunk("Expected email to be delivered")
+        end
+
+      conn = get(conn, ~p"/access/verify?token=#{raw_token}")
+
+      assert redirected_to(conn) == ~p"/paciente/turnos"
+      assert get_session(conn, :patient_email) == @valid_email
+      assert {:ok, _view, _html} = live(conn, ~p"/paciente/turnos/crear")
     end
 
     test "redirects to /paciente/acceso with error when token is expired", %{conn: conn} do

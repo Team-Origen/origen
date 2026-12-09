@@ -21,7 +21,7 @@ Estos son los destinos predeterminados acordados después del ingreso. En la int
 
 | Rol | Pantalla inicial objetivo | URL prevista | Alternativa transitoria mientras no exista |
 | --- | --- | --- | --- |
-| Paciente | Mis turnos, después del acceso por magic link | `/paciente/turnos` | Reserva existente: `/patient/calendar`, o su destino `/paciente/turnos/reservar` cuando esté migrado. |
+| Paciente | Mis turnos, después del acceso por magic link | `/paciente/turnos` | Crear turno desde el encabezado de Mis turnos. |
 | Profesional | Agenda propia | `/profesional/agenda` | No requiere una pantalla alternativa. |
 | Secretaría | Agenda | `/secretaria/agenda` | Pacientes, en `/secretaria/pacientes`. |
 | Administrador | Cuentas, sin crear una pantalla de inicio adicional | `/administrador/cuentas` | Ubicación actual de la sección: `/admin/internal`. |
@@ -93,8 +93,9 @@ La decisión acordada para #551 reemplaza la entrada directa «Reservar turno»:
 la navbar sólo muestra «Mis turnos» (`/paciente/turnos`), cuya pantalla incluye
 «Crear turno» en el encabezado. El asistente vive en `/paciente/turnos/crear`,
 con Mis turnos activo; las URLs de reserva anteriores redirigen allí conservando
-la consulta. El acceso por magic link mantiene su destino de reserva real,
-ahora con la URL nueva. No se modifican identidad, permisos ni cierre de sesión.
+la consulta. El acceso exitoso por magic link, tanto en `/paciente/acceso/verificar`
+como en su entrada compatible `/access/verify`, lleva por defecto a `/paciente/turnos`.
+No se modifican identidad, permisos ni cierre de sesión.
 Las referencias a «Mis turnos pendiente» y a la navbar de dos entradas en las
 secciones históricas siguientes describen #371, no el estado actual.
 
@@ -104,7 +105,7 @@ La implementación conecta únicamente las pantallas ya existentes; no traslada 
 
 | Rol | Enlaces reales | Botones con aviso «Próximo en implementar» |
 | --- | --- | --- |
-| Paciente | Reservar turno → `/paciente/turnos/reservar` | Mis turnos |
+| Paciente | Mis turnos → `/paciente/turnos` | Ninguno |
 | Profesional | Agenda → `/profesional/agenda`; Ajustes → `/profesional/ajustes` | Solicitudes; Resumen económico |
 | Secretaría | Pacientes → `/secretaria/pacientes` | Agenda; Resumen económico |
 | Administrador | Cuentas → `/administrador/cuentas` | Ninguno |
@@ -115,7 +116,7 @@ El logo aprobado para fondos oscuros se integra sobre azul petróleo usando `pri
 
 «Cerrar sesión» se presenta en el menú «Mi cuenta» para usuarios internos y envía el formulario existente a `POST /logout` con CSRF. La discrepancia preexistente que permite a Secretaría abrir Cuentas no se corrige ni se convierte en un enlace de su menú; en esa pantalla se conserva la navegación de Secretaría.
 
-La aclaración posterior del usuario para #371 incorpora el menú del Paciente con nombre, apellido y correo, sin DNI ni teléfono. Su acción «Cerrar sesión» utiliza `POST /paciente/cerrar-sesion`, protegido por CSRF, elimina sólo su autenticación del navegador y vuelve a `/paciente/acceso`; no termina una sesión interna coexistente. No agrega revocación global de cookies ni desconexión de otras pestañas ya conectadas. Al ingresar mediante magic link se abre la pantalla real `/paciente/turnos/reservar`, mientras Mis turnos continúa pendiente. Estas decisiones productivas posteriores sustituyen la ausencia de definición del flujo del Paciente en el mock; no implementan pantallas ficticias ni cambian permisos.
+La aclaración posterior del usuario para #371 incorpora el menú del Paciente con nombre, apellido y correo, sin DNI ni teléfono. Su acción «Cerrar sesión» utiliza `POST /paciente/cerrar-sesion`, protegido por CSRF, elimina sólo su autenticación del navegador y vuelve a `/paciente/acceso`; no termina una sesión interna coexistente. No agrega revocación global de cookies ni desconexión de otras pestañas ya conectadas. Al ingresar mediante magic link se abre por defecto `/paciente/turnos`, cuyo enlace «Crear turno» lleva a `/paciente/turnos/crear`. Estas decisiones productivas posteriores sustituyen la ausencia de definición del flujo del Paciente en el mock; no implementan pantallas ficticias ni cambian permisos.
 
 El menú del Profesional utiliza su nombre y apellido reales, avatar de iniciales y etiqueta «Profesional», siguiendo la composición del borrador #369. El desplegable muestra el correo de su propia cuenta y conserva el cierre de sesión interno. Los datos se obtienen con la sesión del Profesional revalidada, nunca desde un identificador enviado por el cliente; no se muestra la matrícula. Si aún no guardó su nombre, la etiqueta es «Profesional», sin datos ficticios. Al guardar Mi perfil, el nombre de la navbar se actualiza de inmediato. Mi perfil continúa dentro de Ajustes, sin convertirse en una sección principal adicional.
 
@@ -123,7 +124,7 @@ Paciente y Secretaría reutilizan la misma composición del botón de cuenta que
 
 El acceso a Agenda se conserva en la navbar compartida; se elimina el antiguo botón deshabilitado «Volver a Agenda» del contenido de Ajustes para no duplicar esa navegación.
 
-Después del login interno exitoso, el rol de la sesión autenticada determina el destino: Profesional → `/profesional/agenda`; Secretaría → `/secretaria/pacientes` (su Agenda sigue pendiente); Administrador → `/administrador/cuentas`. No se toman el rol ni el destino desde parámetros del formulario. La portada `/` y el acceso directo a URLs autorizadas permanecen disponibles sin cambios; no se crean pantallas de inicio ni destinos ficticios. El ingreso del Paciente por magic link conserva la alternativa real `/paciente/turnos/reservar` mientras Mis turnos esté pendiente.
+Después del login interno exitoso, el rol de la sesión autenticada determina el destino: Profesional → `/profesional/agenda`; Secretaría → `/secretaria/pacientes` (su Agenda sigue pendiente); Administrador → `/administrador/cuentas`. No se toman el rol ni el destino desde parámetros del formulario. La portada `/` y el acceso directo a URLs autorizadas permanecen disponibles sin cambios; no se crean pantallas de inicio ni destinos ficticios. El ingreso del Paciente por magic link lleva por defecto a `/paciente/turnos`; Crear turno permanece accesible desde su encabezado.
 
 ## Prototipo y mapa de referencia
 

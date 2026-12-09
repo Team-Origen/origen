@@ -38,7 +38,21 @@ defmodule OrigenWeb.PatientNavigationTest do
     |> render_click()
 
     assert_redirect(view, ~p"/paciente/turnos")
-    {:ok, _history_view, history_html} = live(conn, ~p"/paciente/turnos")
+    {:ok, history_view, history_html} = live(conn, ~p"/paciente/turnos")
     assert history_html =~ "Mis turnos"
+
+    assert has_element?(
+             history_view,
+             "#create-patient-appointment[href='/paciente/turnos/crear']",
+             "Crear turno"
+           )
+
+    history_view
+    |> element("#create-patient-appointment[href='/paciente/turnos/crear']")
+    |> render_click()
+
+    assert_redirect(history_view, ~p"/paciente/turnos/crear")
+    {:ok, _booking_view, booking_html} = live(conn, ~p"/paciente/turnos/crear")
+    assert booking_html =~ "Crear turno"
   end
 end
