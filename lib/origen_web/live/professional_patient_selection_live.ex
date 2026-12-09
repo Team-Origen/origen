@@ -484,6 +484,7 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
           </div>
           <.button
             id="cancel-patient-selection"
+            class="max-w-full whitespace-normal text-center"
             color="secondary"
             variant="outline"
             link_type="live_redirect"

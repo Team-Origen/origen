@@ -268,7 +268,7 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
               <.button
                 id={"payment-revert-#{@appointment.id}"}
                 type="button"
-                color="secondary"
+                color="warning"
                 variant="outline"
                 size="sm"
                 phx-click="open_reversal"

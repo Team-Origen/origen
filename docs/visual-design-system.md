@@ -107,7 +107,7 @@ Adding these files does not switch any rendered logo. Their visual integration b
 - Preserve PetalComponents focus, disabled, error, and loading states.
 - Every control needs an accessible name; icon-only buttons require `aria-label`.
 - Enabled buttons show a pointer cursor and a perceptible hover color change; disabled and loading buttons ignore the pointer, so they show neither. Hover never replaces the visible focus ring.
-- Alternate and non-destructive cancel actions use `<.button color="secondary" variant="outline">`; `gray` is not an action color.
+- Alternate and non-destructive cancel actions use `<.button color="secondary" variant="outline">`; `gray` is not an action color. An action that reverts a recorded state behind its own confirmation, such as correcting a paid mark, may use `color="warning" variant="outline"` as a caution cue; it is not destructive, so it never uses `danger`.
 - Errors must identify the affected field and explain the correction.
 - Keep focus order aligned with reading order and return focus appropriately after overlays close.
 - Test keyboard operation and zoom/reflow before considering a screen complete.

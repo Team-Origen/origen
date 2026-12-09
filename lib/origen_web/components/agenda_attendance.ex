@@ -167,11 +167,11 @@ defmodule OrigenWeb.Components.AgendaAttendance do
 
   defp action_class(_outcome, false, :professional),
     do:
-      "cursor-not-allowed rounded-md border border-stone-300 bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-500"
+      "rounded-md border border-stone-300 bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-500"
 
   defp action_class(_outcome, false, :secretary),
     do:
-      "cursor-not-allowed rounded-md border border-stone-300 bg-stone-100 px-3 py-2 text-xs font-semibold text-stone-500"
+      "rounded-md border border-stone-300 bg-stone-100 px-3 py-2 text-xs font-semibold text-stone-500"
 
   defp delay_ms(threshold, now) do
     microseconds = max(DateTime.diff(threshold, now, :microsecond), 0)
