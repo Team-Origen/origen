@@ -1,0 +1,24 @@
+name: Validar origen de PR a main
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  origen-develop:
+    name: Origen develop requerido
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar rama y repositorio de origen
+        env:
+          RAMA_ORIGEN: ${{ github.head_ref }}
+          REPO_ORIGEN: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO_DESTINO: ${{ github.repository }}
+        run: |
+          if [[ "$RAMA_ORIGEN" != "develop" || "$REPO_ORIGEN" != "$REPO_DESTINO" ]]; then
+            echo "::error::Los PR a main deben venir de develop en este repositorio."
+            exit 1
+          fi
