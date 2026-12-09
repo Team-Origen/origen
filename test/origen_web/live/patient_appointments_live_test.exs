@@ -247,6 +247,13 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
         patient_profile_id: fixture.other_patient_id
       )
 
+    foreign_history =
+      Fixtures.appointment!(fixture,
+        start_time: DateTime.add(now, -10_800, :second),
+        status: "confirmed",
+        patient_profile_id: fixture.other_patient_id
+      )
+
     assert {:ok, _cancelled} =
              Booking.cancel_appointment(
                Fixtures.professional_principal(fixture),
@@ -292,6 +299,7 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     assert has_element?(history_view, "#patient-appointment-#{own_expired.id}")
     assert has_element?(history_view, "#patient-appointment-#{own_cancelled.id}")
     refute has_element?(history_view, "#patient-appointment-#{foreign.id}")
+    refute has_element?(history_view, "#patient-appointment-#{foreign_history.id}")
     assert history_html =~ "Vencido"
     assert history_html =~ "Cancelado"
     assert history_html =~ "Profesional"
