@@ -48,10 +48,26 @@ defmodule OrigenWeb.PatientNavigationTest do
            )
 
     history_view
+    |> element("#patient-appointments-history-link[href='/paciente/turnos/historial']")
+    |> render_click()
+
+    assert_redirect(history_view, ~p"/paciente/turnos/historial")
+    {:ok, patient_history_view, patient_history_html} = live(conn, ~p"/paciente/turnos/historial")
+    assert patient_history_html =~ "Historial de turnos"
+
+    patient_history_view
+    |> element("#patient-appointments-pending-link[href='/paciente/turnos']")
+    |> render_click()
+
+    assert_redirect(patient_history_view, ~p"/paciente/turnos")
+    {:ok, pending_view, pending_html} = live(conn, ~p"/paciente/turnos")
+    assert pending_html =~ "Mis turnos"
+
+    pending_view
     |> element("#create-patient-appointment[href='/paciente/turnos/crear']")
     |> render_click()
 
-    assert_redirect(history_view, ~p"/paciente/turnos/crear")
+    assert_redirect(pending_view, ~p"/paciente/turnos/crear")
     {:ok, _booking_view, booking_html} = live(conn, ~p"/paciente/turnos/crear")
     assert booking_html =~ "Crear turno"
   end

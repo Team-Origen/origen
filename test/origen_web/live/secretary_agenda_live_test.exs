@@ -450,7 +450,7 @@ defmodule OrigenWeb.SecretaryAgendaLiveTest do
       |> Plug.Conn.put_session(:patient_email, patient.patient_email)
       |> Plug.Conn.put_session(:patient_authenticated_at, patient.patient_authenticated_at)
 
-    {:ok, _patient_view, html} = live(patient_conn, "/paciente/turnos")
+    {:ok, _patient_view, html} = live(patient_conn, "/paciente/turnos/historial")
     assert html =~ "Secretaría"
     assert html =~ "Cierre del centro"
   end

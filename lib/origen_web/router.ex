@@ -70,6 +70,7 @@ defmodule OrigenWeb.Router do
       on_mount: [{OrigenWeb.PatientSessionAuthLive, :ensure_authenticated}] do
       live "/paciente/telefono/verificar", PatientPhoneVerificationLive, :index
       live "/paciente/turnos", PatientAppointmentsLive, :index
+      live "/paciente/turnos/historial", PatientAppointmentsLive, :history
       live "/paciente/turnos/crear", PatientBookingCalendarLive, :index
     end
 
