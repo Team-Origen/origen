@@ -401,7 +401,7 @@ defmodule OrigenWeb.ProfessionalAvailabilityComponent do
                     <.button
                       id="edit-availability-button"
                       type="button"
-                      color="gray"
+                      color="secondary"
                       variant="outline"
                       size="sm"
                       phx-click="cancel_availability"
@@ -500,7 +500,7 @@ defmodule OrigenWeb.ProfessionalAvailabilityComponent do
                         </.button>
                         <.button
                           type="button"
-                          color="gray"
+                          color="secondary"
                           variant="outline"
                           size="xs"
                           phx-click="clear_availability_day"
@@ -625,7 +625,7 @@ defmodule OrigenWeb.ProfessionalAvailabilityComponent do
                   <div id="availability-form-actions" class="flex w-full flex-wrap justify-end gap-3">
                     <.button
                       type="button"
-                      color="gray"
+                      color="secondary"
                       variant="outline"
                       phx-click="cancel_availability"
                       phx-target={@myself}
@@ -789,7 +789,7 @@ defmodule OrigenWeb.ProfessionalAvailabilityComponent do
       <div class="mb-3 flex justify-end gap-2 lg:hidden" aria-label="Navegación por días">
         <button
           type="button"
-          class="inline-flex size-10 items-center justify-center rounded-md border border-border bg-surface text-lg font-semibold text-text-muted dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+          class="inline-flex size-10 items-center justify-center rounded-md border border-border bg-surface text-lg font-semibold text-text-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
           data-carousel-direction="previous"
           aria-label="Ver día anterior"
           aria-controls={@viewport_id}
@@ -798,7 +798,7 @@ defmodule OrigenWeb.ProfessionalAvailabilityComponent do
         </button>
         <button
           type="button"
-          class="inline-flex size-10 items-center justify-center rounded-md border border-border bg-surface text-lg font-semibold text-text-muted dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+          class="inline-flex size-10 items-center justify-center rounded-md border border-border bg-surface text-lg font-semibold text-text-muted hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
           data-carousel-direction="next"
           aria-label="Ver día siguiente"
           aria-controls={@viewport_id}

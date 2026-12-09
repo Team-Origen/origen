@@ -158,7 +158,7 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
             type="button"
             phx-click={JS.push("close_turn_detail") |> JS.pop_focus()}
             aria-label="Cerrar detalle"
-            class="rounded-lg p-2"
+            class="rounded-lg p-2 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2"
           >✕</button>
         </div>
         <p class="mt-4 font-semibold">
@@ -232,10 +232,7 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
                     class="w-36 rounded-md border-stone-300 bg-white text-stone-900"
                   />
                 </div>
-                <button
-                  type="submit"
-                  class="rounded-md border border-stone-300 bg-white px-3 py-2 font-semibold text-stone-800"
-                >Guardar precio</button>
+                <.button type="submit" color="primary" size="sm">Guardar precio</.button>
               </form>
               <form
                 :if={@action == :pay and to_string(@appointment.status) in ["confirmed", "attended"]}
@@ -258,10 +255,7 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
                     <option value="transfer">Transferencia</option>
                   </select>
                 </div>
-                <button
-                  type="submit"
-                  class="rounded-md bg-[#0A3847] px-3 py-2 font-semibold text-white"
-                >Registrar pago total</button>
+                <.button type="submit" color="primary" size="sm">Registrar pago total</.button>
               </form>
             <% else %>
               <p class="text-xs text-stone-700">
@@ -271,13 +265,15 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
                 )}
               </p>
               <p class="text-xs text-stone-600">Precio bloqueado mientras el turno está pagado.</p>
-              <button
+              <.button
                 id={"payment-revert-#{@appointment.id}"}
                 type="button"
+                color="warning"
+                variant="outline"
+                size="sm"
                 phx-click="open_reversal"
                 phx-target={@myself}
-                class="rounded-md border border-amber-400 px-3 py-2 font-semibold text-amber-900"
-              >Corregir marca pagada</button>
+              >Corregir marca pagada</.button>
               <div
                 :if={@confirm_reversal}
                 id={"payment-revert-confirmation-#{@appointment.id}"}
@@ -287,20 +283,23 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
               >
                 <p class="text-stone-900">¿Confirmás volver este pago a pendiente?</p>
                 <div class="flex flex-wrap gap-2">
-                  <button
+                  <.button
                     id={"payment-revert-confirm-#{@appointment.id}"}
                     type="button"
+                    color="primary"
+                    size="sm"
                     phx-click="confirm_reversal"
                     phx-target={@myself}
-                    class="rounded-md bg-[#0A3847] px-3 py-2 font-semibold text-white"
-                  >Confirmar corrección</button>
-                  <button
+                  >Confirmar corrección</.button>
+                  <.button
                     id={"payment-revert-cancel-#{@appointment.id}"}
                     type="button"
+                    color="secondary"
+                    variant="outline"
+                    size="sm"
                     phx-click="cancel_reversal"
                     phx-target={@myself}
-                    class="rounded-md border border-stone-300 bg-white px-3 py-2 font-semibold text-stone-800"
-                  >Volver</button>
+                  >Volver</.button>
                 </div>
               </div>
             <% end %>
@@ -319,14 +318,16 @@ defmodule OrigenWeb.AppointmentPaymentComponent do
                 </li>
               </ol>
             </details>
-            <button
+            <.button
               :if={@action}
               id={"payment-cancel-action-#{@appointment.id}"}
               type="button"
+              color="secondary"
+              variant="outline"
+              size="sm"
               phx-click="cancel_action"
               phx-target={@myself}
-              class="rounded-lg px-4 py-2 text-sm"
-            >Cancelar</button>
+            >Cancelar</.button>
           <% end %>
         </section>
       </.focus_wrap>

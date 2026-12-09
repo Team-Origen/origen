@@ -60,6 +60,13 @@ defmodule OrigenWeb.ProfessionalAgendaLifecycleLiveTest do
       end
 
       assert has_element?(view, "#appointment-cancellation-form-#{appointment.id}") == eligible?
+
+      if eligible? do
+        form = "#appointment-cancellation-form-#{appointment.id}"
+        assert has_element?(view, "#{form} button[type=submit].pc-button--danger")
+        assert has_element?(view, "#{form} button[type=button].pc-button--secondary-outline")
+      end
+
       assert {:ok, ^before} = Booking.list_appointment_history(principal)
     end
   end

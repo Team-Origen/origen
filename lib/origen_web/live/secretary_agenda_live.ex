@@ -381,7 +381,11 @@ defmodule OrigenWeb.SecretaryAgendaLive do
           class="rounded-xl border border-red-200 bg-white p-6 text-sm text-red-800"
         >
           No se pudo cargar el historial operativo. Volvé a intentar más tarde.
-          <button type="button" phx-click="retry" class="ml-2 font-semibold underline">Reintentar</button>
+          <button
+            type="button"
+            phx-click="retry"
+            class="ml-2 font-semibold underline hover:text-red-950 hover:no-underline"
+          >Reintentar</button>
         </section>
 
         <section :if={is_nil(@history_error)} aria-labelledby="secretary-day-heading">
@@ -487,15 +491,14 @@ defmodule OrigenWeb.SecretaryAgendaLive do
                   El motivo queda visible en el historial autorizado del paciente.
                 </p>
                 <div class="flex gap-2">
-                  <button
-                    type="submit"
-                    class="rounded-md bg-rose-700 px-3 py-2 text-xs font-semibold text-white"
-                  >Confirmar cancelación</button>
-                  <button
+                  <.button type="submit" color="danger" size="sm">Confirmar cancelación</.button>
+                  <.button
                     type="button"
+                    color="secondary"
+                    variant="outline"
+                    size="sm"
                     phx-click="cancel_cancellation"
-                    class="rounded-md border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700"
-                  >Volver</button>
+                  >Volver</.button>
                 </div>
               </.form>
             </article>

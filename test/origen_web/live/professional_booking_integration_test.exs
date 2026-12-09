@@ -94,6 +94,7 @@ defmodule OrigenWeb.ProfessionalBookingIntegrationTest do
     assert html =~ "Confirmar turno"
     refute html =~ "30222333@example.test"
     refute html =~ "+5491100000000"
+    assert has_element?(view, "#cancel-patient-selection[class~='whitespace-normal']")
     view |> element("#cancel-patient-selection") |> render_click()
     assert_redirect(view, "/profesional/agenda")
     assert observable_state(ctx) == before

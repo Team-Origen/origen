@@ -183,4 +183,21 @@
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
+/* Action buttons (#613). Tailwind v4 no longer gives buttons a pointer
+   cursor, so every enabled button shows one here. Disabled buttons, including
+   LiveView submit buttons while they are loading, ignore the pointer so their
+   hover colors never suggest they can be pressed. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  .pc-button--disabled,
+  [role="button"][aria-disabled="true"] {
+    pointer-events: none;
+  }
+}
+
 /* This file is for your main application CSS */
