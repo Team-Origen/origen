@@ -97,6 +97,7 @@ config :phoenix,
     "cookie",
     "digest",
     "key",
+    "registration",
     "activation_url"
   ]
 

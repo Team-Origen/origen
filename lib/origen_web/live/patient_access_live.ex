@@ -155,6 +155,9 @@ defmodule OrigenWeb.PatientAccessLive do
               Enviar enlace de acceso
             </.button>
           </.form>
+          <.link href={~p"/paciente/registro"} class="mt-4 inline-block text-[#0A3847] underline">
+            Registrarme como paciente
+          </.link>
         </div>
 
         <div :if={@submitted} class="text-center py-4">
