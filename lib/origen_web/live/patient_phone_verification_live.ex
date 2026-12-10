@@ -239,7 +239,7 @@ defmodule OrigenWeb.PatientPhoneVerificationLive do
             <button
               type="button"
               phx-click="resend_code"
-              class="text-xs font-semibold text-[#0A3847] hover:underline focus:outline-none"
+              class="text-xs font-semibold text-[#0A3847] hover:text-primary-500 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               Reenviar nuevo código a mi correo
             </button>

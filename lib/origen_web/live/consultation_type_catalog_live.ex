@@ -1091,7 +1091,7 @@ defmodule OrigenWeb.ConsultationTypeCatalogLive do
             <:footer>
               <.button
                 type="button"
-                color="gray"
+                color="secondary"
                 variant="outline"
                 phx-click={JS.push("cancel_type")}
               >
@@ -1128,7 +1128,7 @@ defmodule OrigenWeb.ConsultationTypeCatalogLive do
             <div class="flex flex-wrap justify-end gap-3">
               <.button
                 type="button"
-                color="gray"
+                color="secondary"
                 variant="outline"
                 phx-click="cancel_interval_change"
               >
@@ -1184,7 +1184,7 @@ defmodule OrigenWeb.ConsultationTypeCatalogLive do
             <div class="flex justify-start">
               <.button
                 type="button"
-                color="gray"
+                color="secondary"
                 variant="outline"
                 phx-click="cancel_interval_change"
               >

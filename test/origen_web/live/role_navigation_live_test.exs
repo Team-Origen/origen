@@ -171,6 +171,7 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
 
     for {path, active} <- [
           {"/paciente/turnos", "turns"},
+          {"/paciente/turnos/historial", "turns"},
           {"/paciente/turnos/crear", "turns"},
           {"/paciente/telefono/verificar", nil}
         ] do
@@ -235,6 +236,9 @@ defmodule OrigenWeb.RoleNavigationLiveTest do
 
     assert {:error, {:redirect, %{to: "/paciente/acceso"}}} =
              live(build_conn(), "/paciente/turnos/crear")
+
+    assert {:error, {:redirect, %{to: "/paciente/acceso"}}} =
+             live(build_conn(), "/paciente/turnos/historial")
   end
 
   defp assert_page_title(html, expected) do

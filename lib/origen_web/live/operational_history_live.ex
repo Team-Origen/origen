@@ -2,7 +2,13 @@ defmodule OrigenWeb.OperationalHistoryLive do
   use OrigenWeb, :live_view
 
   alias Origen.Booking
+  alias OrigenWeb.AppointmentFilters
+  alias OrigenWeb.Components.AppointmentFiltersForm
   alias OrigenWeb.Components.OperationalHistory
+
+  # Secretaría reviews history most recent first (#619); Profesional keeps the
+  # unfiltered ascending list returned by the context.
+  @secretary_initial_sort "desc"
 
   @impl true
   def mount(_params, _session, socket) do
@@ -17,6 +23,9 @@ defmodule OrigenWeb.OperationalHistoryLive do
             if(role == :professional, do: "Historial operativo", else: "Historial del centro"),
           selected_appointment: nil,
           history: [],
+          visible_history: [],
+          filters: AppointmentFilters.defaults(@secretary_initial_sort),
+          filter_options: AppointmentFilters.options([]),
           history_error: nil,
           organization_timezone: Application.fetch_env!(:origen, :organization_timezone),
           secretary_identity: nil
@@ -46,6 +55,16 @@ defmodule OrigenWeb.OperationalHistoryLive do
 
   def handle_event("retry", _params, %{assigns: %{role: :secretary}} = socket),
     do: {:noreply, load_history(socket)}
+
+  def handle_event("filter", %{"filters" => params}, %{assigns: %{role: :secretary}} = socket) do
+    filters = AppointmentFilters.normalize(params, @secretary_initial_sort)
+    {:noreply, socket |> assign(filters: filters) |> apply_filters()}
+  end
+
+  def handle_event("clear_filters", _params, %{assigns: %{role: :secretary}} = socket) do
+    filters = AppointmentFilters.defaults(socket.assigns.filters["sort"])
+    {:noreply, socket |> assign(filters: filters) |> apply_filters()}
+  end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
@@ -78,12 +97,37 @@ defmodule OrigenWeb.OperationalHistoryLive do
   defp load_history(socket) do
     case Booking.list_appointment_history(socket.assigns.current_internal_session) do
       {:ok, history} ->
-        assign(socket, history: history, history_error: nil)
+        options = filter_options(socket.assigns.role, history)
+
+        socket
+        |> assign(
+          history: history,
+          history_error: nil,
+          filter_options: options,
+          filters: AppointmentFilters.prune(socket.assigns.filters, options)
+        )
+        |> apply_filters()
 
       {:error, _reason} ->
-        assign(socket, history: [], history_error: :unavailable)
+        assign(socket, history: [], visible_history: [], history_error: :unavailable)
     end
   end
+
+  defp filter_options(:secretary, history), do: AppointmentFilters.options(history)
+  defp filter_options(_role, _history), do: AppointmentFilters.options([])
+
+  defp apply_filters(%{assigns: %{role: :secretary}} = socket) do
+    visible =
+      AppointmentFilters.apply(
+        socket.assigns.history,
+        socket.assigns.filters,
+        socket.assigns.organization_timezone
+      )
+
+    assign(socket, visible_history: visible)
+  end
+
+  defp apply_filters(socket), do: assign(socket, visible_history: socket.assigns.history)
 
   @impl true
   def render(assigns) do
@@ -98,10 +142,21 @@ defmodule OrigenWeb.OperationalHistoryLive do
       <div class="mx-auto max-w-5xl space-y-6">
         <OperationalHistory.history
           role={@role}
-          history={@history}
+          history={@visible_history}
+          total_count={length(@history)}
           history_error={@history_error}
           organization_timezone={@organization_timezone}
-        />
+        >
+          <:filters :if={@role == :secretary and is_nil(@history_error)}>
+            <AppointmentFiltersForm.filters
+              id="secretary-history-filters"
+              filters={@filters}
+              options={@filter_options}
+              date_range={true}
+              active={AppointmentFilters.active?(@filters)}
+            />
+          </:filters>
+        </OperationalHistory.history>
         <.live_component
           :if={@selected_appointment}
           module={OrigenWeb.AppointmentPaymentComponent}

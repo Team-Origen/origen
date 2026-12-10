@@ -538,19 +538,18 @@ defmodule OrigenWeb.ProfessionalAgendaLive do
                         El motivo queda visible en el historial autorizado del turno.
                       </p>
                       <div class="flex flex-wrap gap-2">
-                        <button
-                          type="submit"
-                          class="rounded-md bg-rose-700 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2"
-                        >
+                        <.button type="submit" color="danger" size="sm">
                           Confirmar cancelación
-                        </button>
-                        <button
+                        </.button>
+                        <.button
                           type="button"
+                          color="secondary"
+                          variant="outline"
+                          size="sm"
                           phx-click="cancel_cancellation"
-                          class="rounded-md border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2"
                         >
                           Volver
-                        </button>
+                        </.button>
                       </div>
                     </.form>
                   <% end %>

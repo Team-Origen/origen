@@ -84,7 +84,132 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     refute html =~ "#35545A"
   end
 
-  test "renders a singular appointment count and preserves the plural form", %{
+  test "renders each appointment group only on its own route with the agreed boundaries", %{
+    fixture: fixture,
+    conn: conn
+  } do
+    now = DateTime.utc_now()
+
+    pending_requested =
+      Fixtures.appointment!(fixture, start_time: DateTime.add(now, 3600, :second))
+
+    pending_confirmed =
+      Fixtures.appointment!(fixture,
+        start_time: DateTime.add(now, 7200, :second),
+        status: "confirmed"
+      )
+
+    past_confirmed =
+      Fixtures.appointment!(fixture,
+        start_time: DateTime.add(now, -3600, :second),
+        status: "confirmed"
+      )
+
+    exact_start_confirmed =
+      Fixtures.appointment!(fixture, start_time: now, status: "confirmed")
+
+    future_cancelled =
+      Fixtures.appointment!(fixture,
+        start_time: DateTime.add(now, 10_800, :second),
+        status: "cancelled"
+      )
+
+    {:ok, pending_view, _html} = live(conn, ~p"/paciente/turnos")
+
+    assert has_element?(pending_view, "h1", "Mis turnos")
+    assert has_element?(pending_view, "#pending-appointments-heading", "Consultas pendientes")
+    refute has_element?(pending_view, "#history-appointments-heading")
+    assert has_element?(pending_view, "#pending-appointments-count", "2 consultas")
+    refute has_element?(pending_view, "#history-appointments-list")
+
+    for appointment <- [pending_requested, pending_confirmed] do
+      assert has_element?(
+               pending_view,
+               "#pending-appointments-list #patient-appointment-#{appointment.id}"
+             )
+    end
+
+    for appointment <- [past_confirmed, exact_start_confirmed, future_cancelled] do
+      refute has_element?(pending_view, "#patient-appointment-#{appointment.id}")
+    end
+
+    {:ok, history_view, _html} = live(conn, ~p"/paciente/turnos/historial")
+
+    assert has_element?(history_view, "h1", "Historial de turnos")
+    assert has_element?(history_view, "#history-appointments-heading", "Historial de consultas")
+    refute has_element?(history_view, "#pending-appointments-heading")
+    assert has_element?(history_view, "#history-appointments-count", "3 consultas")
+    refute has_element?(history_view, "#pending-appointments-list")
+
+    for appointment <- [past_confirmed, exact_start_confirmed, future_cancelled] do
+      assert has_element?(
+               history_view,
+               "#history-appointments-list #patient-appointment-#{appointment.id}"
+             )
+    end
+
+    for appointment <- [pending_requested, pending_confirmed] do
+      refute has_element?(history_view, "#patient-appointment-#{appointment.id}")
+    end
+
+    history_html = history_view |> element("#history-appointments-list") |> render()
+
+    assert Regex.scan(~r/id="patient-appointment-(\d+)"/, history_html, capture: :all_but_first)
+           |> List.flatten() == [
+             to_string(future_cancelled.id),
+             to_string(exact_start_confirmed.id),
+             to_string(past_confirmed.id)
+           ]
+
+    for appointment <- [
+          pending_requested,
+          pending_confirmed,
+          past_confirmed,
+          exact_start_confirmed,
+          future_cancelled
+        ] do
+      view =
+        if appointment in [past_confirmed, exact_start_confirmed, future_cancelled],
+          do: history_view,
+          else: pending_view
+
+      card = view |> element("#patient-appointment-#{appointment.id}") |> render()
+      assert card =~ "Profesional:"
+      refute card =~ "Turno ##{appointment.id}"
+      refute card =~ "Podés cancelar hasta antes del inicio, sin multa."
+    end
+  end
+
+  test "shows route links and meaningful empty states even when the group is empty", %{conn: conn} do
+    {:ok, pending_view, _html} = live(conn, ~p"/paciente/turnos")
+
+    assert has_element?(
+             pending_view,
+             "#patient-appointments-history-link[href='/paciente/turnos/historial']",
+             "Ver historial"
+           )
+
+    assert has_element?(pending_view, "#patient-appointments-empty", "No tenés turnos pendientes")
+    refute has_element?(pending_view, "#history-appointments-heading")
+
+    {:ok, history_view, _html} = live(conn, ~p"/paciente/turnos/historial")
+
+    assert has_element?(
+             history_view,
+             "#patient-appointments-pending-link[href='/paciente/turnos']",
+             "Volver a Mis turnos"
+           )
+
+    assert has_element?(
+             history_view,
+             "#patient-appointments-empty",
+             "No hay turnos en tu historial"
+           )
+
+    refute has_element?(history_view, "#pending-appointments-heading")
+  end
+
+  test "renders a singular and plural count for a pending section", %{
     fixture: fixture,
     conn: conn
   } do
@@ -92,13 +217,13 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/paciente/turnos")
 
-    assert has_element?(view, "#appointments-heading ~ span.text-stone-500", "1 registro")
-    refute has_element?(view, "#appointments-heading ~ span.text-stone-500", "1 registros")
+    assert has_element?(view, "#pending-appointments-count", "1 consulta")
+    refute has_element?(view, "#pending-appointments-count", "1 consultas")
 
     Fixtures.appointment!(fixture, start_time: DateTime.add(DateTime.utc_now(), 7200, :second))
 
     {:ok, plural_view, _html} = live(conn, ~p"/paciente/turnos")
-    assert has_element?(plural_view, "#appointments-heading ~ span.text-stone-500", "2 registros")
+    assert has_element?(plural_view, "#pending-appointments-count", "2 consultas")
   end
 
   test "loads the patient's persisted history on re-entry and hides foreign appointments", %{
@@ -119,6 +244,13 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     foreign =
       Fixtures.appointment!(fixture,
         start_time: DateTime.add(now, 3600, :second),
+        patient_profile_id: fixture.other_patient_id
+      )
+
+    foreign_history =
+      Fixtures.appointment!(fixture,
+        start_time: DateTime.add(now, -10_800, :second),
+        status: "confirmed",
         patient_profile_id: fixture.other_patient_id
       )
 
@@ -156,15 +288,25 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
            )
 
     refute has_element?(view, "#navigation-account-menu form[action='/logout']")
-    assert html =~ "Vencido"
-    assert html =~ "Cancelado"
-    assert html =~ "Profesional"
-    assert html =~ "Guardia reprogramada"
+    refute has_element?(view, "#history-appointments-heading")
     refute has_element?(view, "#patient-appointment-#{foreign.id}")
-    assert has_element?(view, "#patient-appointment-#{own_expired.id}")
+    refute has_element?(view, "#patient-appointment-#{own_expired.id}")
+
+    {:ok, history_view, history_html} = live(conn, ~p"/paciente/turnos/historial")
+
+    assert history_html =~ "Historial de turnos"
+    assert has_element?(history_view, "#history-appointments-heading", "Historial de consultas")
+    assert has_element?(history_view, "#patient-appointment-#{own_expired.id}")
+    assert has_element?(history_view, "#patient-appointment-#{own_cancelled.id}")
+    refute has_element?(history_view, "#patient-appointment-#{foreign.id}")
+    refute has_element?(history_view, "#patient-appointment-#{foreign_history.id}")
+    assert history_html =~ "Vencido"
+    assert history_html =~ "Cancelado"
+    assert history_html =~ "Profesional"
+    assert history_html =~ "Guardia reprogramada"
 
     # Presentation is newest-first without changing the shared history contract.
-    assert Regex.scan(~r/id="patient-appointment-(\d+)"/, html, capture: :all_but_first)
+    assert Regex.scan(~r/id="patient-appointment-(\d+)"/, history_html, capture: :all_but_first)
            |> List.flatten() == [to_string(own_cancelled.id), to_string(own_expired.id)]
 
     assert {:ok, history} = Booking.list_appointment_history(principal)
@@ -192,7 +334,17 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
 
     assert has_element?(view, "#patient-appointments-feedback[role='status']", "Turno cancelado.")
     assert html =~ "Turno cancelado"
-    assert html =~ "Cancelado"
+
+    refute has_element?(view, "#pending-appointments-list #patient-appointment-#{appointment.id}")
+    refute has_element?(view, "#history-appointments-list")
+
+    {:ok, history_view, _history_html} = live(conn, ~p"/paciente/turnos/historial")
+
+    assert has_element?(
+             history_view,
+             "#history-appointments-list #patient-appointment-#{appointment.id}",
+             "Cancelado"
+           )
 
     assert {:ok,
             [
@@ -309,16 +461,26 @@ defmodule OrigenWeb.PatientAppointmentsLiveTest do
     |> render_click()
 
     assert has_element?(view, "[role='alert']", "Este turno ya no se puede cancelar.")
-    assert has_element?(view, "#patient-appointment-#{appointment.id}", "Cancelado")
-    assert has_element?(view, "#patient-appointment-#{appointment.id}", "Cierre del centro")
-    assert has_element?(view, "#patient-appointment-#{appointment.id}", "Secretaría")
+    refute has_element?(view, "#patient-appointment-#{appointment.id}")
+    refute has_element?(view, "#patient-appointment-#{foreign.id}")
+
+    {:ok, history_view, _history_html} = live(conn, ~p"/paciente/turnos/historial")
+    assert has_element?(history_view, "#patient-appointment-#{appointment.id}", "Cancelado")
+
+    assert has_element?(
+             history_view,
+             "#patient-appointment-#{appointment.id}",
+             "Cierre del centro"
+           )
+
+    assert has_element?(history_view, "#patient-appointment-#{appointment.id}", "Secretaría")
 
     refute has_element?(
-             view,
+             history_view,
              "#patient-appointment-#{appointment.id} button[phx-click='cancel_appointment']"
            )
 
-    refute has_element?(view, "#patient-appointment-#{foreign.id}")
+    refute has_element?(history_view, "#patient-appointment-#{foreign.id}")
     assert {:ok, ^before} = Booking.list_appointment_history(principal)
   end
 

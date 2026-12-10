@@ -47,7 +47,8 @@ defmodule Origen.TestSupport.AppointmentLifecycleFixtures do
       start_time: start_time,
       end_time: DateTime.add(start_time, duration, :minute),
       status: Map.get(attrs, :status, "requested"),
-      snapshot_consultation_type_name: "Lifecycle consultation",
+      snapshot_consultation_type_name:
+        Map.get(attrs, :consultation_type_name, "Lifecycle consultation"),
       snapshot_duration_minutes: duration,
       snapshot_exact_price_ars: Decimal.new("100.00")
     })

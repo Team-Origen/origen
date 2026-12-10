@@ -40,7 +40,13 @@ defmodule OrigenWeb.ProfessionalBookingIntegrationTest do
       html = view |> element("#confirm-booking") |> render_click()
       assert html =~ "Turno confirmado"
       refute html =~ "Simulación"
-      assert has_element?(view, "#booking-result")
+
+      assert has_element?(
+               view,
+               "#booking-result.border-emerald-200.bg-emerald-50.text-emerald-900"
+             )
+
+      refute has_element?(view, "#booking-result.border-yellow-300")
       refute has_element?(view, "#confirm-booking")
 
       assert has_element?(
@@ -94,6 +100,7 @@ defmodule OrigenWeb.ProfessionalBookingIntegrationTest do
     assert html =~ "Confirmar turno"
     refute html =~ "30222333@example.test"
     refute html =~ "+5491100000000"
+    assert has_element?(view, "#cancel-patient-selection[class~='whitespace-normal']")
     view |> element("#cancel-patient-selection") |> render_click()
     assert_redirect(view, "/profesional/agenda")
     assert observable_state(ctx) == before

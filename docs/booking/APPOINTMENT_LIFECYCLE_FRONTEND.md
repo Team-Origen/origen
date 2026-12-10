@@ -7,15 +7,28 @@ alcance, estado y límite temporal en cada operación.
 
 ## Recorrido
 
-- `/paciente/turnos` carga el historial persistente con
-  `Origen.Booking.list_appointment_history/2` cada vez que se ingresa a la
-  pantalla. Incluye `requested`, `confirmed`, `expired`, `cancelled`,
-  `attended` y `no_show`.
+- `/paciente/turnos` y `/paciente/turnos/historial` cargan el historial
+  persistente con `Origen.Booking.list_appointment_history/2` cada vez que se
+  ingresa a la pantalla. Incluyen `requested`, `confirmed`, `expired`,
+  `cancelled`, `attended` y `no_show`, pero cada URL sólo renderiza su grupo.
+- Mis turnos (`/paciente/turnos`) muestra «Consultas pendientes» y enlaza a
+  «Ver historial». El historial (`/paciente/turnos/historial`) muestra
+  «Historial de consultas» y enlaza a «Volver a Mis turnos»; ambos enlaces
+  siguen disponibles con una lista vacía o un error de carga. La clasificación
+  acordada usa la instantánea de reloj de la pantalla: «Consultas pendientes»
+  contiene solicitudes (`requested`) y confirmados (`confirmed`) cuyo inicio
+  todavía no llegó; «Historial de consultas» contiene los demás estados,
+  incluidos los confirmados desde la hora de inicio (inclusive), los confirmados
+  pasados sin asistencia registrada y los cancelados aunque su fecha sea futura.
+- Las tarjetas de ambas secciones no muestran números de turno en sus textos y
+  presentan el profesional con el formato «Profesional: Nombre». Los
+  identificadores internos de las tarjetas y de las operaciones no cambian.
 - La navegación de Paciente usa la navbar compartida de `RoleNavigation`, con
   «Mis turnos» como única sección. El botón «Crear turno» del encabezado de
   `/paciente/turnos` abre `/paciente/turnos/crear`, incluso con historial existente
-  o error de carga. No hay un enlace de reserva independiente en la navbar. La
-  identidad cargada por `PatientSessionAuthLive` conserva el nombre de cuenta,
+  o error de carga. El historial separado no agrega una entrada a la navbar y
+  conserva «Mis turnos» como sección activa. No hay un enlace de reserva
+  independiente en la navbar. La identidad cargada por `PatientSessionAuthLive` conserva el nombre de cuenta,
   correo y el cierre de sesión de Paciente (`POST /paciente/cerrar-sesion`)
   tanto en el historial como en la reserva.
 - La disponibilidad de `/paciente/turnos/crear` se actualiza periódicamente
@@ -30,6 +43,8 @@ alcance, estado y límite temporal en cada operación.
   `Booking`. Así, un turno que cambió mientras la pantalla estaba abierta deja
   de ofrecer acciones incompatibles con el estado actualizado. Si falla la
   carga, se muestra el error de historial sin conservar tarjetas desactualizadas.
+  Una cancelación exitosa en Mis turnos conserva el feedback, quita la tarjeta
+  de esa pantalla y la muestra en Historial después de navegar.
 - Las cancelaciones realizadas por Profesional o Secretaría muestran origen y
   motivo cuando el historial los contiene. El nombre del Profesional se toma
   del listado seguro existente; si no está disponible, se muestra una etiqueta

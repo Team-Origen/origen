@@ -1272,7 +1272,7 @@ defmodule OrigenWeb.ManualApprovalIntegrationTest do
       end
 
     conn = get(build_conn(), ~p"/paciente/acceso/verificar?token=#{token}")
-    assert redirected_to(conn) == ~p"/paciente/turnos/crear"
+    assert redirected_to(conn) == ~p"/paciente/turnos"
     conn
   end
 

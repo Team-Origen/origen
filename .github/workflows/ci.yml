@@ -12,7 +12,14 @@ jobs:
       - name: Validar nomenclatura de la rama
         env:
           BRANCH: ${{ github.head_ref }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
         run: |
+          if [[ "$BRANCH" == "develop" && "$BASE_BRANCH" == "main" && "$HEAD_REPO" == "$BASE_REPO" ]]; then
+            exit 0
+          fi
+
           PATTERN="^(feat|feature|fix|chore|docs|style|refactor|perf|test)"
           PATTERN="${PATTERN}|(build|ci|revert)/.*$"
           if [[ ! "$BRANCH" =~ $PATTERN ]] && \

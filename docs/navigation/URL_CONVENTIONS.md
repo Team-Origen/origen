@@ -42,7 +42,8 @@ Base relevada: commit `a735b37`, [router](../../lib/origen_web/router.ex) y enla
 | `/patient/calendar` y `/paciente/turnos/reservar` | `/paciente/turnos/crear` | #551: entradas compatibles que redirigen al asistente de reserva conservando la cadena de consulta. |
 | `/patient/phone/verify` | `/paciente/telefono/verificar` | Destino si se conserva este recorrido. Su ubicación en el flujo beta sigue pendiente; no imponer verificación telefónica como requisito de reserva. |
 | `/patient/profile/complete` | Sin equivalente habilitado | La ruta está bloqueada por `deny_self_edit`. Mantener la denegación; no habilitar autoedición ni crear otra pantalla por renombrarla. |
-| Sin ruta actual | `/paciente/turnos` | Ubicación prevista para consultar turnos propios, estados, precio y estado de pago según la beta. Su implementación no pertenece a la migración de rutas existentes. |
+| `/paciente/turnos` | `/paciente/turnos` | Mis turnos pendientes, estados, precio y estado de pago. Conservar la entrada por defecto del Paciente. |
+| `/paciente/turnos/historial` | `/paciente/turnos/historial` | Historial separado de turnos propios, accesible desde Mis turnos y con retorno a esa pantalla; no agrega una entrada a la navbar. Sin filtros ni paginación. |
 
 No se define una sección independiente de pagos del Paciente: la beta permite consultar precio y estado, no registrar pagos ni cargar comprobantes.
 
@@ -145,7 +146,7 @@ Las decisiones visuales e inicios por rol registrados en `NAVIGATION_DECISIONS.m
 
 ## Cuenta e ingreso del Paciente (#371)
 
-Después de consumir correctamente un magic link, tanto `/paciente/acceso/verificar` como su entrada compatible `/access/verify` llevan al recorrido real de reserva, actualmente `/paciente/turnos/crear` (#551). Mis turnos ya está implementado en `/paciente/turnos`: su encabezado contiene «Crear turno», incluso cuando hay turnos o falla la carga del historial. La navbar de Paciente sólo ofrece «Mis turnos»; crear conserva esa sección activa.
+Después de consumir correctamente un magic link, tanto `/paciente/acceso/verificar` como su entrada compatible `/access/verify` llevan por defecto a Mis turnos en `/paciente/turnos`. Su encabezado contiene «Crear turno», incluso cuando hay turnos o falla la carga del historial, y ese enlace abre el asistente en `/paciente/turnos/crear` (#551). Mis turnos muestra sólo solicitudes y confirmados futuros; «Ver historial» lleva a `/paciente/turnos/historial`, que muestra sólo los demás registros y ofrece «Volver a Mis turnos», incluso con una carga vacía o fallida. La navbar de Paciente sólo ofrece «Mis turnos»; crear e historial conservan esa sección activa y no agregan entradas nuevas.
 
 ### Asistente de reserva de Paciente (#551)
 

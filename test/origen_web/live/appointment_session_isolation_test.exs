@@ -41,7 +41,7 @@ defmodule OrigenWeb.AppointmentSessionIsolationTest do
         "/profesional/agenda?date=#{Date.to_iso8601(organization_date)}"
       )
 
-    {:ok, patient_view, _patient_html} = live(patient_conn, "/paciente/turnos")
+    {:ok, patient_view, _patient_html} = live(patient_conn, "/paciente/turnos/historial")
     {:ok, secretary_view, _secretary_html} = live(secretary_conn, "/secretaria/agenda")
     render_change(secretary_view, "change_date", %{"date" => Date.to_iso8601(organization_date)})
 
@@ -61,7 +61,7 @@ defmodule OrigenWeb.AppointmentSessionIsolationTest do
 
     assert Repo.get!(Appointment, appointment.id).status == "attended"
     assert render(professional_view) =~ "Agenda Diaria"
-    assert render(patient_view) =~ "Mis turnos"
+    assert has_element?(patient_view, "h1", "Historial de turnos")
     assert render(secretary_view) =~ "Agenda del centro"
 
     {:ok, remounted_professional, professional_html} =
@@ -70,7 +70,7 @@ defmodule OrigenWeb.AppointmentSessionIsolationTest do
         "/profesional/agenda?date=#{Date.to_iso8601(organization_date)}"
       )
 
-    {:ok, remounted_patient, patient_html} = live(patient_conn, "/paciente/turnos")
+    {:ok, remounted_patient, patient_html} = live(patient_conn, "/paciente/turnos/historial")
     {:ok, _remounted_secretary, secretary_html} = live(secretary_conn, "/secretaria/agenda")
 
     assert professional_html =~ "Agenda Diaria"

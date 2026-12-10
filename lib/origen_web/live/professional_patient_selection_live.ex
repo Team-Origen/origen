@@ -493,13 +493,16 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
             <p class="text-sm font-medium text-stone-500">Mi agenda</p>
             <h1 class="text-2xl font-bold text-black">Crear turno</h1>
           </div>
-          <.link
+          <.button
             id="cancel-patient-selection"
-            navigate={~p"/profesional/agenda"}
-            class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700"
+            class="max-w-full whitespace-normal text-center"
+            color="secondary"
+            variant="outline"
+            link_type="live_redirect"
+            to={~p"/profesional/agenda"}
           >
             Cancelar y volver a la agenda
-          </.link>
+          </.button>
         </header>
 
         <ProfessionalBookingDemoSteps.progress step={@step} result={@result} demo={@demo} />
@@ -516,7 +519,7 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
           id="retry-assisted-search"
           type="button"
           phx-click="retry_assisted_search"
-          class="text-sm font-semibold text-[#0A3847] underline"
+          class="text-sm font-semibold text-primary-700 underline hover:text-primary-500 hover:no-underline"
         >Volver a buscar DNI</button>
 
         <section
@@ -551,7 +554,10 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
               phx-value-tab={tab}
               class={[
                 "rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2",
-                if(@tab == tab, do: "bg-[#0A3847] text-white", else: "bg-stone-100 text-black")
+                if(@tab == tab,
+                  do: "bg-[#0A3847] text-white",
+                  else: "bg-stone-100 text-black hover:bg-gray-200"
+                )
               ]}
             >
               {label}
@@ -582,11 +588,7 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
                   class="w-full rounded-lg border-stone-300 text-black"
                 />
               </div>
-              <button
-                type="submit"
-                phx-disable-with="Buscando…"
-                class="rounded-lg bg-[#0A3847] px-4 py-2 font-semibold text-white"
-              >Buscar</button>
+              <.button type="submit" color="primary" phx-disable-with="Buscando…">Buscar</.button>
             </form>
 
             <p
@@ -643,9 +645,9 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
               <p id="assisted-phone-help" class="text-xs text-stone-600">
                 Obligatorio para el alta asistida. Entre 6 y 20 dígitos, con + inicial opcional, espacios, guiones, puntos o paréntesis. No requiere verificación para reservar.
               </p>
-              <button type="submit" class="rounded-lg bg-[#0A3847] px-4 py-2 font-semibold text-white">
+              <.button type="submit" color="primary">
                 Continuar con el alta
-              </button>
+              </.button>
             </form>
 
             <ProfessionalBookingDemoSteps.selection_list
@@ -674,7 +676,7 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
                 id="clear-patient-selection"
                 type="button"
                 phx-click="clear_patient_selection"
-                class="mt-2 text-sm font-semibold underline"
+                class="mt-2 text-sm font-semibold underline hover:text-emerald-700 hover:no-underline"
               >Quitar selección</button>
             </div>
           </div>
@@ -685,14 +687,15 @@ defmodule OrigenWeb.ProfessionalPatientSelectionLive do
               <span :if={@real_booking}>El turno y la relación se crean únicamente al confirmar al final del recorrido.</span>
               <span :if={not @demo and not @real_booking}>El servicio de reserva no está disponible.</span>
             </p>
-            <button
+            <.button
               id="patient-selection-next"
               type="button"
+              color="primary"
+              class="mt-3"
               phx-click="next_booking_step"
               disabled={is_nil(@selected) or not (@demo or @real_booking)}
               aria-describedby="patient-only-notice"
-              class="mt-3 rounded-lg bg-[#0A3847] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500"
-            >Continuar</button>
+            >Continuar</.button>
           </footer>
         </section>
         <ProfessionalBookingDemoSteps.consultation
