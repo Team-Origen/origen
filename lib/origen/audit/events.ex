@@ -103,6 +103,24 @@ defmodule Origen.Audit.Events do
     )
   end
 
+  def patient_registration(:verified, ref) do
+    build(
+      {:anonymous, nil},
+      "patient_registration_verified",
+      {:registration_request, ref},
+      "succeeded"
+    )
+  end
+
+  def patient_registration(:collision, ref) do
+    build(
+      {:anonymous, nil},
+      "patient_registration_collision",
+      {:registration_request, ref},
+      "failed"
+    )
+  end
+
   def magic_link_issued(actor, ref) when is_binary(ref),
     do: build(actor, "magic_link_issued", {:patient, ref}, "succeeded")
 
