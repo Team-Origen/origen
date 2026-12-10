@@ -492,6 +492,7 @@ defmodule Origen.Patients do
                    email: clean_new_email,
                    sessions_invalidated_at: now
                  })
+                 |> Ecto.Changeset.put_change(:email_verified_at, nil)
                  |> Repo.update() do
               {:ok, updated_profile} ->
                 case audit_email_replaced(role, actor_account_id, updated_profile.id) do

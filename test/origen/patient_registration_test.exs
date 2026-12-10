@@ -91,6 +91,32 @@ defmodule Origen.PatientRegistrationTest do
     assert Repo.aggregate(PatientProfile, :count) == 0
   end
 
+  test "staff replacement clears the registration proof and leaves magic link login intact" do
+    {:ok, %{token: token}} = PatientRegistration.request(@attrs, @opts)
+    assert {:ok, {:created, profile}} = PatientRegistration.verify(token)
+
+    assert {:ok, :delivered} = Origen.PatientAccess.request_magic_link("unlinked@example.test")
+    refute_receive {:email, _}
+
+    email = "replacement@example.test"
+
+    assert {:ok, %{patient_profile: updated}} =
+             Patients.replace_patient_access_email(
+               profile,
+               email,
+               staff!("secretary"),
+               "Corrección"
+             )
+
+    assert updated.email_verified_at == nil
+    assert Origen.PatientAccess.access_status(updated) == :pending_verification
+    assert_receive {:email, message}
+    [_, login_token] = Regex.run(~r/token=([A-Za-z0-9_-]+)/, message.text_body)
+    assert {:ok, %{email: ^email}} = Origen.PatientAccess.consume_magic_link(login_token)
+    assert Origen.PatientAccess.access_status(updated) == :verified
+    assert Repo.get!(PatientProfile, updated.id).email_verified_at == nil
+  end
+
   defp staff!(role) do
     %{rows: [[id]]} =
       Repo.query!(
