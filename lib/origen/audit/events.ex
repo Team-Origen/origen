@@ -94,13 +94,32 @@ defmodule Origen.Audit.Events do
   def internal_login_failed(actor, nil),
     do: build(actor, "internal_login", nil, "failed")
 
-  @spec patient_registration(:requested, String.t()) :: {:ok, t()} | {:error, :invalid_event}
+  @spec patient_registration(:requested | :verified | :collision, String.t()) ::
+          {:ok, t()} | {:error, :invalid_event}
   def patient_registration(:requested, ref) do
     build(
       {:anonymous, nil},
       "patient_registration_requested",
       {:registration_request, ref},
       "succeeded"
+    )
+  end
+
+  def patient_registration(:verified, ref) do
+    build(
+      {:anonymous, nil},
+      "patient_registration_verified",
+      {:registration_request, ref},
+      "succeeded"
+    )
+  end
+
+  def patient_registration(:collision, ref) do
+    build(
+      {:anonymous, nil},
+      "patient_registration_collision",
+      {:registration_request, ref},
+      "failed"
     )
   end
 

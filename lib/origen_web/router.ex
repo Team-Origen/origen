@@ -61,6 +61,10 @@ defmodule OrigenWeb.Router do
     get "/paciente/turnos/reservar", LegacyUrlController, :booking
     get "/patient/phone/verify", LegacyUrlController, :phone
 
+    get "/paciente/registro", PatientRegistrationController, :new
+    post "/paciente/registro", PatientRegistrationController, :create
+    get "/paciente/registro/verificar", PatientRegistrationController, :verify
+
     live "/paciente/acceso", PatientAccessLive, :index
     get "/paciente/acceso/verificar", PatientAccessController, :verify
     post "/paciente/cerrar-sesion", PatientAccessController, :delete
