@@ -13,6 +13,40 @@ defmodule OrigenWeb.PatientProfileCompletionLiveTest do
     :ok
   end
 
+  test "isolated completion keeps phone optional and rejects invalid supplied numbers", %{
+    conn: conn
+  } do
+    {:ok, view, html} =
+      live_isolated(conn, OrigenWeb.PatientProfileCompletionLive,
+        session: %{"patient_email" => @email}
+      )
+
+    assert html =~ "Teléfono de contacto (opcional)"
+    refute html =~ "antes de realizar tu primera reserva"
+    refute has_element?(view, "input[name='profile[phone]'][required]")
+
+    attrs = %{
+      "first_name" => "Ana",
+      "last_name" => "Torres",
+      "document_type" => "dni",
+      "document_number" => "37000111",
+      "birthdate" => "1990-03-05",
+      "phone" => "abcdef"
+    }
+
+    html = view |> form("#patient-profile-form", profile: attrs) |> render_submit()
+    assert html =~ "debe ser un teléfono válido de entre 6 y 20 dígitos"
+    assert Repo.aggregate(Persona, :count) == 0
+
+    view
+    |> form("#patient-profile-form", profile: Map.put(attrs, "phone", ""))
+    |> render_submit()
+
+    assert has_element?(view, "#profile-completed-view")
+    refute render(view) =~ "requerido para reservar"
+    assert Repo.get_by!(PatientProfile, email: @email).phone == nil
+  end
+
   test "rejects anonymous access to the profile editing route", %{conn: conn} do
     assert {:error, {:redirect, %{to: "/", flash: %{"error" => message}}}} =
              live(conn, ~p"/patient/profile/complete")

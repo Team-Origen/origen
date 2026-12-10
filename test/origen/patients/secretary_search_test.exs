@@ -36,6 +36,43 @@ defmodule Origen.Patients.SecretarySearchTest do
     }
   end
 
+  test "assisted entry points reject missing and invalid phones without writes", context do
+    for register <- [
+          &Patients.register_absent_patient/2,
+          &Patients.register_absent_patient_with_access/2
+        ],
+        phone <- [
+          nil,
+          "",
+          "   ",
+          "abcdef",
+          "---()...",
+          "12345",
+          "123456789012345678901",
+          "12+3456"
+        ] do
+      assert {:error, changeset} =
+               register.(Map.put(@valid_attrs, :phone, phone), context.secretary_id)
+
+      assert errors_on(changeset).phone != []
+      assert Repo.aggregate(Persona, :count) == 0
+      assert Repo.aggregate(PatientProfile, :count) == 0
+    end
+  end
+
+  test "assisted registration preserves common phone formatting", context do
+    phone = "+54 (911) 2233-4455"
+
+    assert {:ok, result} =
+             Patients.register_absent_patient(
+               Map.put(@valid_attrs, :phone, phone),
+               context.secretary_id
+             )
+
+    assert result.profile.phone == phone
+    refute result.profile.phone_verified
+  end
+
   describe "search_persona_by_document/3" do
     test "finds an existing persona with its linked profile and normalizes document number", %{
       secretary_id: secretary_id

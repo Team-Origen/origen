@@ -22,6 +22,65 @@ defmodule Origen.PatientsTest do
   end
 
   describe "complete_profile/3" do
+    test "rejects invalid supplied phones before creating any records" do
+      for phone <- ["abcdef", "---()...", "12345", "123456789012345678901", "12+3456"] do
+        assert {:error, changeset} =
+                 Patients.complete_profile(
+                   "invalid-phone@example.test",
+                   Map.put(@valid_attrs, :phone, phone)
+                 )
+
+        assert errors_on(changeset).phone != []
+        assert Repo.aggregate(Persona, :count) == 0
+        assert Repo.aggregate(PatientProfile, :count) == 0
+      end
+    end
+
+    test "accepts optional phones and common formatting without normalization" do
+      for {phone, index} <-
+            Enum.with_index([
+              nil,
+              "",
+              "   ",
+              "123456",
+              "+54 (911) 2233-4455",
+              "123.456.78901234567890"
+            ]) do
+        attrs =
+          @valid_attrs |> Map.put(:phone, phone) |> Map.put(:document_number, "PHONE#{index}")
+
+        assert {:ok, result} = Patients.complete_profile("phone#{index}@example.test", attrs)
+        assert result.profile.phone == if(phone in [nil, "", "   "], do: nil, else: phone)
+        refute result.profile.phone_verified
+        assert Patients.ready_for_booking?(result.profile)
+      end
+    end
+
+    test "invalid phone leaves existing identity and collision state untouched" do
+      {:ok, original} = Patients.complete_profile("original@example.test", @valid_attrs)
+      {:ok, pending} = Patients.get_or_create_profile("collision@example.test")
+      attrs = Map.put(@valid_attrs, :phone, "not a phone")
+      pending_before = Repo.get!(PatientProfile, pending.id)
+      original_before = Repo.get!(PatientProfile, original.profile.id)
+
+      for email <- [original.profile.email, pending.email] do
+        assert {:error, changeset} = Patients.complete_profile(email, attrs)
+        assert errors_on(changeset).phone != []
+      end
+
+      assert Repo.get!(PatientProfile, pending.id) == pending_before
+      assert Repo.get!(PatientProfile, original.profile.id) == original_before
+      assert Repo.get!(Persona, original.persona.id) == original.persona
+    end
+
+    test "omitting phone preserves a legacy stored number" do
+      {:ok, profile} = Patients.get_or_create_profile("legacy@example.test")
+      profile |> Ecto.Changeset.change(phone: "legacy extension 123") |> Repo.update!()
+
+      assert {:ok, result} = Patients.complete_profile(profile.email, @valid_attrs)
+      assert result.profile.phone == "legacy extension 123"
+    end
+
     test "completes profile with valid identity, creates Persona and normalizes document" do
       email = "paciente_nuevo@example.test"
 
