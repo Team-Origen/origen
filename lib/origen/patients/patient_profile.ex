@@ -11,6 +11,7 @@ defmodule Origen.Patients.PatientProfile do
   @primary_key {:id, :id, autogenerate: true}
   schema "patient_profiles" do
     field :email, :string
+    field :email_verified_at, :utc_datetime_usec
     field :contact_email, :string
     field :state, :string, default: "pending_completion"
     field :phone, :string

@@ -66,6 +66,8 @@ defmodule Origen.Authorization.Rules do
             }},
            {:sys_01, :append_audit_event, {:channel, :system}, :not_applicable,
             %{event: :constructor_produced}, %{internal_path: true}},
+           {:reg_01, :request_patient_registration, {:channel, :public_possession},
+            :not_applicable, %{state: :pending}, %{data_valid: true, rate_limit_satisfied: true}},
            {:tel_02, :verify_patient_phone, {:channel, :public_possession}, :not_applicable,
             %{phone_verified: false},
             %{account_and_phone_match: true, challenge_valid: true, rate_limit_satisfied: true}},
