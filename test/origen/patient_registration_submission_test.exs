@@ -9,7 +9,8 @@ defmodule Origen.PatientRegistrationSubmissionTest do
     last_name: "Prueba",
     document_type: "dni",
     document_number: "90000003",
-    birthdate: ~D[1990-01-01]
+    birthdate: ~D[1990-01-01],
+    gender: "prefiero_no_decir"
   }
 
   defmodule UnavailableLimiter do

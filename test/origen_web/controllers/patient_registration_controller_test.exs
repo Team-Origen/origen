@@ -16,6 +16,7 @@ defmodule OrigenWeb.PatientRegistrationControllerTest do
     "document_type" => "dni",
     "document_number" => "90000001",
     "birthdate" => "1990-01-01",
+    "gender" => "prefiero_no_decir",
     "phone" => "+5491100000000"
   }
 

@@ -155,9 +155,9 @@ defmodule OrigenWeb.PatientAccessLive do
               Enviar enlace de acceso
             </.button>
           </.form>
-          <.link href={~p"/paciente/registro"} class="mt-4 inline-block text-[#0A3847] underline">
+          <.access_link id="patient-registration-link" href={~p"/paciente/registro"}>
             Registrarme como paciente
-          </.link>
+          </.access_link>
         </div>
 
         <div :if={@submitted} class="text-center py-4">
@@ -269,16 +269,28 @@ defmodule OrigenWeb.PatientAccessLive do
           </.button>
         </div>
 
-        <div class="mt-6 text-center">
-          <.link
-            id="staff-access-link"
-            href={~p"/login"}
-            class="inline-block rounded-md px-2 py-2 text-sm font-medium text-[#35545A] underline underline-offset-4 hover:text-[#0A3847] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A3847]"
-          >
-            Acceso del personal
-          </.link>
-        </div>
+        <.access_link id="staff-access-link" href={~p"/login"}>
+          Acceso del personal
+        </.access_link>
       </div>
+    </div>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :href, :string, required: true
+  slot :inner_block, required: true
+
+  defp access_link(assigns) do
+    ~H"""
+    <div class="mt-6 text-center">
+      <.link
+        id={@id}
+        href={@href}
+        class="inline-block rounded-md px-2 py-2 text-sm font-medium text-[#35545A] underline underline-offset-4 hover:text-[#0A3847] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A3847]"
+      >
+        {render_slot(@inner_block)}
+      </.link>
     </div>
     """
   end

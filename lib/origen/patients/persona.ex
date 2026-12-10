@@ -7,6 +7,13 @@ defmodule Origen.Patients.Persona do
   use Ecto.Schema
   import Ecto.Changeset
 
+  @gender_options [
+    {"Femenino", "femenino"},
+    {"Masculino", "masculino"},
+    {"Otro", "otro"},
+    {"Prefiero no decirlo", "prefiero_no_decir"}
+  ]
+
   @controlled_document_types ~w(dni passport identity_card other)
 
   @primary_key {:id, :id, autogenerate: true}
@@ -25,6 +32,7 @@ defmodule Origen.Patients.Persona do
   end
 
   def document_types, do: @controlled_document_types
+  def gender_options, do: @gender_options
 
   @doc false
   def changeset(persona, attrs) do

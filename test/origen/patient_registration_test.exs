@@ -11,7 +11,8 @@ defmodule Origen.PatientRegistrationTest do
     last_name: "Prueba",
     document_type: "passport",
     document_number: "a-123.45",
-    birthdate: ~D[1990-01-01]
+    birthdate: ~D[1990-01-01],
+    gender: "prefiero_no_decir"
   }
   @opts [rate_limit_satisfied: true]
 

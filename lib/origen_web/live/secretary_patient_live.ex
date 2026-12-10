@@ -24,12 +24,7 @@ defmodule OrigenWeb.SecretaryPatientLive do
     {"Otro", "other"}
   ]
 
-  @gender_options [
-    {"Femenino", "femenino"},
-    {"Masculino", "masculino"},
-    {"Otro", "otro"},
-    {"Prefiero no decirlo", "prefiero_no_decir"}
-  ]
+  @gender_options Persona.gender_options()
 
   @gender_values Enum.map(@gender_options, &elem(&1, 1))
 

@@ -285,7 +285,7 @@ En cumplimiento con la `docs/sprints/GUIA_TRABAJO_BETA.md`, se distingue explíc
 
 ## Autorregistro con verificación de correo (#627)
 
-`/paciente/registro` recibe los datos de identidad y el correo personal. El envío crea una solicitud pendiente y presenta la misma confirmación pública ante colisiones, límites o fallas de entrega. El enlace se entrega al buzón indicado, vence a los 15 minutos y queda sustituido por una nueva solicitud aceptada para el mismo correo.
+`/paciente/registro` recibe los datos de identidad y el correo personal. El género se elige de una lista obligatoria que incluye «Prefiero no decirlo». El envío crea una solicitud pendiente y presenta la misma confirmación pública ante colisiones, límites o fallas de entrega. El enlace se entrega al buzón indicado, vence a los 15 minutos y queda sustituido por una nueva solicitud aceptada para el mismo correo.
 
 `/paciente/registro/verificar` crea la identidad, el perfil y la evidencia de posesión en una transacción. La sesión se renueva y lleva al asistente de reserva. El control telefónico de la reserva sigue su propio recorrido. Los enlaces inválidos, vencidos o usados y las coincidencias de datos no abren sesión. Una coincidencia se conserva como desenlace de la solicitud para revisión, sin actualizar perfiles existentes.
 
