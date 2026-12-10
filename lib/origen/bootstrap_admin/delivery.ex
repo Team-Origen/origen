@@ -116,6 +116,10 @@ defmodule Origen.BootstrapAdmin.Delivery do
   defp audit_event!(:bootstrap_admin, account_id),
     do: append_audit!(Events.bootstrap_allowed({:system, nil}, to_string(account_id)))
 
+  defp audit_event!(:administrator_recovery, account_id),
+    do:
+      append_audit!(Events.administrator_recovery_started({:system, nil}, to_string(account_id)))
+
   defp audit_event!(:invitation_reissue, account_id),
     do: append_audit!(Events.reissue_allowed({:system, nil}, to_string(account_id)))
 

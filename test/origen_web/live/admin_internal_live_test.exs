@@ -319,7 +319,7 @@ defmodule OrigenWeb.AdminInternalLiveTest do
       assert get(conn, ~p"/administrador/cuentas").status == 403
     end
 
-    test "tampering with role to create administrator is rejected", %{conn: conn} do
+    test "tampering with role to create a patient account is rejected", %{conn: conn} do
       admin = insert_active_account("administrator")
       conn = put_user_in_session(conn, admin)
 
@@ -328,10 +328,25 @@ defmodule OrigenWeb.AdminInternalLiveTest do
       # Client bypasses DOM and directly pushes event
       html =
         render_submit(view, :save, %{
-          "form" => %{"role" => "administrator", "email" => "newadmin@example.com"}
+          "form" => %{"role" => "patient", "email" => "newadmin@example.com"}
         })
 
       assert html =~ "is invalid" or html =~ "Rol inválido"
+    end
+
+    test "an administrator can issue a link for a second administrator", %{conn: conn} do
+      admin = insert_active_account("administrator")
+      {:ok, view, _html} = conn |> put_user_in_session(admin) |> live(~p"/administrador/cuentas")
+
+      html =
+        view
+        |> form("#admin-internal-form",
+          form: %{role: "administrator", email: "newadmin@example.test"}
+        )
+        |> render_submit()
+
+      assert html =~ "/administrador/activar#"
+      assert html =~ "Invitación creada"
     end
 
     test "typed values are preserved in the form inputs upon rejection", %{conn: conn} do

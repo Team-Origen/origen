@@ -7,8 +7,8 @@ defmodule OrigenWeb.AdminActivationSessionStore do
 
   def start_link(_options), do: GenServer.start_link(__MODULE__, %{}, name: @name)
 
-  def create(invitation_id, account_id) do
-    GenServer.call(@name, {:create, invitation_id, account_id})
+  def create(invitation_id, account_id, totp_required \\ false) do
+    GenServer.call(@name, {:create, invitation_id, account_id, totp_required})
   end
 
   def take_for_render(nonce), do: GenServer.call(@name, {:take_for_render, nonce})
@@ -22,7 +22,7 @@ defmodule OrigenWeb.AdminActivationSessionStore do
   def init(state), do: {:ok, state}
 
   @impl true
-  def handle_call({:create, invitation_id, account_id}, _from, sessions) do
+  def handle_call({:create, invitation_id, account_id, totp_required}, _from, sessions) do
     ttl = Application.get_env(:origen, :bootstrap_admin_session_ttl_seconds, 600)
 
     if is_integer(ttl) and ttl > 0 and ttl <= @maximum_ttl_seconds do
@@ -31,6 +31,7 @@ defmodule OrigenWeb.AdminActivationSessionStore do
       session = %{
         invitation_id: invitation_id,
         account_id: account_id,
+        totp_required: totp_required,
         seed: NimbleTOTP.secret(),
         expires_at: System.monotonic_time(:second) + ttl,
         rendered?: false
@@ -107,7 +108,11 @@ defmodule OrigenWeb.AdminActivationController do
          {:ok, verifier_key} <- verifier_key(),
          {:ok, binding} <- BootstrapAdmin.exchange(parsed_id, token, verifier_key),
          {:ok, nonce} <-
-           AdminActivationSessionStore.create(binding.invitation_id, binding.account_id) do
+           AdminActivationSessionStore.create(
+             binding.invitation_id,
+             binding.account_id,
+             Map.get(binding, :totp_required, false)
+           ) do
       conn
       |> configure_session(renew: true)
       |> put_session(@session_key, nonce)
@@ -126,9 +131,9 @@ defmodule OrigenWeb.AdminActivationController do
     with :ok <- require_tls(conn),
          true <- is_binary(nonce),
          {:ok, session} <- AdminActivationSessionStore.fetch(nonce) do
-      case build_credentials(params, session.seed, AcademicDemo.password_only?()) do
+      case build_credentials(params, session.seed, password_only?(session)) do
         {:ok, credentials} -> activate(conn, nonce, session, credentials)
-        {:error, reason} -> reject(conn, reason)
+        {:error, reason} -> reject(conn, reason, session)
       end
     else
       _denied -> unavailable(conn)
@@ -148,7 +153,7 @@ defmodule OrigenWeb.AdminActivationController do
         |> redirect(to: ~p"/login")
 
       {:error, reason} when reason in [:invalid_email, :email_taken] ->
-        reject(conn, reason)
+        reject(conn, reason, session)
 
       _denied ->
         unavailable(conn)
@@ -164,7 +169,7 @@ defmodule OrigenWeb.AdminActivationController do
   defp render_enrollment(conn, nonce) do
     case AdminActivationSessionStore.take_for_render(nonce) do
       {:ok, session} ->
-        password_only = AcademicDemo.password_only?()
+        password_only = password_only?(session)
 
         totp_uri =
           unless password_only do
@@ -189,10 +194,12 @@ defmodule OrigenWeb.AdminActivationController do
     end
   end
 
+  defp password_only?(session), do: AcademicDemo.password_only?() and not session.totp_required
+
   @server_reasons [:totp_keyring_invalid, :seed_encryption_failed]
 
   # Logs only the reason atom: never the submitted password, the code or the key.
-  defp reject(conn, reason) do
+  defp reject(conn, reason, session) do
     Logger.warning("admin activation rejected reason=#{reason}")
 
     status = if reason in @server_reasons, do: :service_unavailable, else: :unprocessable_entity
@@ -204,7 +211,7 @@ defmodule OrigenWeb.AdminActivationController do
       totp_uri: nil,
       error: rejection_message(reason),
       csrf_token: get_csrf_token(),
-      password_only: AcademicDemo.password_only?()
+      password_only: password_only?(session)
     )
   end
 

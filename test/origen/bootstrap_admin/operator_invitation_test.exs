@@ -5,7 +5,7 @@ defmodule Origen.BootstrapAdmin.OperatorInvitationTest do
 
   alias Origen.BootstrapAdmin
   alias Origen.BootstrapAdmin.OperatorInvitation
-  alias Origen.Release
+  alias Origen.{Release, Sessions}
 
   @key String.duplicate("k", 32)
   @host "origen.example.test"
@@ -61,6 +61,9 @@ defmodule Origen.BootstrapAdmin.OperatorInvitationTest do
             ["--host", @host, "--host", @host],
             ["--host", @host, "extra"],
             ["--host", @host, "--account-id", "0"],
+            ["--host", @host, "--recover-account-id", "0"],
+            ["--host", @host, "--additional", "--account-id", "1"],
+            ["--host", @host, "--additional", "--recover-account-id", "1"],
             ["--host", @host, "--unknown", "x"]
           ] do
         assert {:error, :invalid_arguments} = run(args), "expected rejection for #{inspect(args)}"
@@ -109,6 +112,142 @@ defmodule Origen.BootstrapAdmin.OperatorInvitationTest do
       assert {:error, :administrator_exists} = run(["--host", @host])
       assert count("internal_accounts") == 1
     end
+  end
+
+  test "an authenticated administrator invites a second one and both can invite staff" do
+    assert {:ok, first} = run(["--host", @host])
+    {id, token} = fragment(first.link)
+    assert {:ok, _} = BootstrapAdmin.exchange(id, token, @key)
+
+    assert {:ok, _} =
+             BootstrapAdmin.activate_bound(id, first.account_id, %{
+               email: "first@example.test",
+               password_hash: "test-hash",
+               totp_secret: <<1>>
+             })
+
+    assert {:ok, %{session: principal}} = Sessions.create_session(first.account_id)
+    opts = [verifier_key: @key]
+
+    invite = fn who ->
+      apply(Origen.Accounts, :invite_administrator, [who, "second@example.test", opts])
+    end
+
+    assert {:error, :unauthorized} = invite.(%{principal | session_id: -1})
+    assert {:ok, second} = invite.(principal)
+
+    assert {:ok, %{totp_required: true}} =
+             BootstrapAdmin.exchange(second.invitation_id, second.token, @key)
+
+    assert {:error, :unauthorized} =
+             Origen.Accounts.create_and_invite_internal_account(
+               second.account_id,
+               %{email: "blocked@example.test", role: :professional},
+               opts
+             )
+
+    assert {:ok, _} =
+             BootstrapAdmin.activate_bound(second.invitation_id, second.account_id, %{
+               email: "second@example.test",
+               password_hash: "test-hash",
+               totp_secret: <<2>>
+             })
+
+    for {account, index} <- Enum.with_index([first, second]),
+        role <- [:professional, :secretary] do
+      assert {:ok, _} =
+               Origen.Accounts.create_and_invite_internal_account(
+                 account.account_id,
+                 %{email: "#{role}-#{index}@example.test", role: role},
+                 opts
+               )
+    end
+
+    assert count("internal_accounts WHERE role = 'administrator' AND state = 'active'") == 2
+  end
+
+  test "recovery keeps the account and email while replacing credentials and revoking sessions" do
+    assert {:ok, first} = run(["--host", @host])
+    {first_id, first_token} = fragment(first.link)
+    account_id = first.account_id
+
+    assert {:ok, _} =
+             BootstrapAdmin.activate_bound(first_id, account_id, %{
+               email: "admin@example.test",
+               password_hash: "old-hash",
+               totp_secret: <<1>>
+             })
+
+    assert {:ok, %{token: session}} = Sessions.create_session(account_id)
+
+    assert {:ok, recovery} =
+             run(["--host", @host, "--recover-account-id", Integer.to_string(account_id)])
+
+    assert recovery.account_id == account_id
+    refute Sessions.valid_session?(session)
+    assert {:error, :invalid_invitation} = BootstrapAdmin.exchange(first_id, first_token, @key)
+
+    assert %{rows: [["pending_activation", nil, nil, nil, "admin@example.test"]]} =
+             Repo.query!(
+               """
+               SELECT state, password_hash, totp_secret, totp_last_period, email
+               FROM internal_accounts WHERE id = $1
+               """,
+               [account_id]
+             )
+
+    {expired_id, expired_token} = fragment(recovery.link)
+
+    Repo.query!(
+      """
+      UPDATE internal_account_invitations
+      SET issued_at = clock_timestamp() - interval '2 hours',
+          expires_at = clock_timestamp() - interval '1 hour'
+      WHERE id = $1
+      """,
+      [expired_id]
+    )
+
+    assert {:error, :invalid_invitation} =
+             BootstrapAdmin.exchange(expired_id, expired_token, @key)
+
+    assert {:ok, replacement} =
+             run(["--host", @host, "--account-id", Integer.to_string(account_id)])
+
+    {id, token} = fragment(replacement.link)
+
+    assert {:ok, %{account_id: ^account_id, totp_required: true}} =
+             BootstrapAdmin.exchange(id, token, @key)
+
+    credentials = %{email: "admin@example.test", password_hash: "new-hash", totp_secret: <<2>>}
+
+    assert {:error, :invalid_email} =
+             BootstrapAdmin.activate_bound(id, account_id, %{
+               credentials
+               | email: "other@example.test"
+             })
+
+    assert {:ok, _} = BootstrapAdmin.activate_bound(id, account_id, credentials)
+    assert {:error, :invalid_invitation} = BootstrapAdmin.exchange(id, token, @key)
+    refute Sessions.valid_session?(session)
+
+    assert ["administrator_recovery_started", "succeeded"] in Repo.query!(
+             "SELECT event, result FROM audit_events"
+           ).rows
+  end
+
+  test "the operator cannot reset or reissue credentials for another staff role" do
+    %{rows: [[id]]} =
+      Repo.query!("""
+      INSERT INTO internal_accounts (role, state, email)
+      VALUES ('professional', 'pending_activation', 'staff@example.test') RETURNING id
+      """)
+
+    for flag <- ["--account-id", "--recover-account-id"] do
+      assert {:error, :account_not_found} = run(["--host", @host, flag, Integer.to_string(id)])
+    end
+
+    assert count("internal_account_invitations") == 0
   end
 
   describe "handoff audit failure" do

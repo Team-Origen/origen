@@ -339,6 +339,19 @@ defmodule OrigenWeb.AdminInternalLive do
     }
   end
 
+  defp create_account(%{"session_id" => session_id, "id" => account_id}, "administrator", email) do
+    opts = if key = resolve_verifier_key(), do: [verifier_key: key], else: []
+
+    with {:ok, invitation} <-
+           Accounts.invite_administrator(
+             %{session_id: session_id, account_id: account_id},
+             email,
+             opts
+           ) do
+      invitation_result(invitation, email, "administrator", ~p"/administrador/activar")
+    end
+  end
+
   defp create_account(current_user, role, email) do
     with actor_id when is_integer(actor_id) <- get_actor_id(current_user),
          {:ok, role_atom} <- parse_role(role) do
@@ -363,21 +376,7 @@ defmodule OrigenWeb.AdminInternalLive do
 
       case result do
         {:ok, invitation} ->
-          {:ok,
-           %{
-             email: email,
-             role: role,
-             invitation_id: invitation.invitation_id,
-             token: invitation.token,
-             invitation_url:
-               OrigenWeb.Endpoint.url() <>
-                 ~p"/activar" <>
-                 "#" <>
-                 URI.encode_query(%{
-                   "invitation_id" => invitation.invitation_id,
-                   "token" => invitation.token
-                 })
-           }}
+          invitation_result(invitation, email, role, ~p"/activar")
 
         {:error, :invalid_request} ->
           {:error, :email_taken}
@@ -388,6 +387,20 @@ defmodule OrigenWeb.AdminInternalLive do
     else
       _ -> {:error, :unauthorized}
     end
+  end
+
+  defp invitation_result(invitation, email, role, route) do
+    fragment =
+      URI.encode_query(%{invitation_id: invitation.invitation_id, token: invitation.token})
+
+    {:ok,
+     %{
+       email: email,
+       role: role,
+       invitation_id: invitation.invitation_id,
+       token: invitation.token,
+       invitation_url: OrigenWeb.Endpoint.url() <> route <> "#" <> fragment
+     }}
   end
 
   defp invoke_reissue(actor_id, target_id, opts) do
@@ -556,6 +569,7 @@ defmodule OrigenWeb.AdminInternalLive do
          {:ok, internal_session} <- Origen.Sessions.touch_session(token) do
       %{
         "id" => internal_session.account_id,
+        "session_id" => internal_session.session_id,
         "role" => to_string(internal_session.role),
         "state" => "active"
       }
@@ -586,6 +600,12 @@ defmodule OrigenWeb.AdminInternalLive do
 
   defp normalize_user(user), do: user
 
+  defp allowed_roles_for(%{"role" => "administrator", "state" => "active", "session_id" => _}) do
+    if Origen.AcademicDemo.password_only?(),
+      do: ["professional", "secretary"],
+      else: ["professional", "secretary", "administrator"]
+  end
+
   defp allowed_roles_for(%{"role" => "administrator", "state" => "active"}),
     do: ["professional", "secretary"]
 
@@ -599,11 +619,13 @@ defmodule OrigenWeb.AdminInternalLive do
 
   defp allowed_roles_for(_), do: []
 
+  defp role_label("administrator"), do: "Administrador"
   defp role_label("professional"), do: "Profesional"
   defp role_label("secretary"), do: "Secretaria"
   defp role_label(:professional), do: "Profesional"
   defp role_label(:secretary), do: "Secretaria"
 
+  defp role_label_text("administrator"), do: "Administrador"
   defp role_label_text("professional"), do: "Profesional"
   defp role_label_text("secretary"), do: "Secretaria"
   defp role_label_text(:professional), do: "Profesional"
