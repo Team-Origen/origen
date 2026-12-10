@@ -33,7 +33,15 @@ defmodule OrigenWeb.PatientRegistrationIntegrationTest do
              ["", "femenino", "masculino", "otro", "prefiero_no_decir"]
 
     portal = get(build_conn(), ~p"/paciente/acceso")
-    assert html_response(portal, 200) =~ ~s(href="/paciente/registro")
+    document = portal |> html_response(200) |> LazyHTML.from_document()
+
+    register_link =
+      LazyHTML.query(document, ~s(a#patient-registration-link[href="/paciente/registro"]))
+
+    staff_link = LazyHTML.query(document, ~s(a#staff-access-link[href="/login"]))
+
+    assert String.trim(LazyHTML.text(register_link)) == "Registrarme como paciente"
+    assert LazyHTML.attribute(register_link, "class") == LazyHTML.attribute(staff_link, "class")
 
     submitted = submit(conn, @attrs)
     assert html_response(submitted, 200) =~ "Revisá tu correo"
