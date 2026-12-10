@@ -38,6 +38,8 @@ Base relevada: commit `a735b37`, [router](../../lib/origen_web/router.ex) y enla
 | URL actual | Destino | Tratamiento |
 | --- | --- | --- |
 | `/access` | `/paciente/acceso` | Migrar la solicitud de magic link. |
+| `GET /paciente/registro`, `POST /paciente/registro` | `/paciente/registro` | Formulario público y solicitud pendiente. Se enlaza desde Acceso para Pacientes. |
+| `GET /paciente/registro/verificar?token=…` | `/paciente/registro/verificar?token=…` | Consume el enlace de verificación. El alta exitosa establece la sesión y redirige a `/paciente/turnos/crear`. |
 | `/access/verify?token=…` | `/paciente/acceso/verificar?token=…` | Migrar el punto de consumo conservando el mecanismo y enlaces anteriores. No es una sección de menú. |
 | `/patient/calendar` y `/paciente/turnos/reservar` | `/paciente/turnos/crear` | #551: entradas compatibles que redirigen al asistente de reserva conservando la cadena de consulta. |
 | `/patient/phone/verify` | `/paciente/telefono/verificar` | Destino si se conserva este recorrido. Su ubicación en el flujo beta sigue pendiente; no imponer verificación telefónica como requisito de reserva. |

@@ -54,6 +54,44 @@ defmodule Origen.Booking.ProfessionalRegistrationTest do
     assert result.response == Booking.to_response(result.appointment, true)
   end
 
+  test "public booking API rejects invalid phones without writes", context do
+    schemas = [Persona, PatientProfile, Appointment, ProfessionalPatientRelationship]
+    counts = Enum.map(schemas, &Repo.aggregate(&1, :count))
+
+    for phone <- [
+          nil,
+          "",
+          "   ",
+          "abcdef",
+          "---()...",
+          "12345",
+          "123456789012345678901",
+          "12+3456"
+        ] do
+      assert {:error, {:persona, changeset}} =
+               Booking.register_and_reserve_professional_appointment(
+                 context.principal,
+                 Map.put(context.attrs, :phone, phone)
+               )
+
+      assert errors_on(changeset).phone != []
+      assert Enum.map(schemas, &Repo.aggregate(&1, :count)) == counts
+    end
+  end
+
+  test "professional registration accepts formatted phones", context do
+    phone = "+54 (911) 2233-4455"
+
+    assert {:ok, result} =
+             Booking.register_and_reserve_professional_appointment(
+               context.principal,
+               Map.put(context.attrs, :phone, phone)
+             )
+
+    assert result.profile.phone == phone
+    refute result.profile.phone_verified
+  end
+
   test "contact email is optional", context do
     assert {:ok, result} =
              ProfessionalRegistration.register_and_book(

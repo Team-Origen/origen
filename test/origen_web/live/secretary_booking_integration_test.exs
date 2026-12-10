@@ -87,6 +87,48 @@ defmodule OrigenWeb.SecretaryBookingIntegrationTest do
     }
   end
 
+  test "professional assisted form explains required phone", ctx do
+    {:ok, view, _html} =
+      live(conn_for(%{id: ctx.prof_auto.id, role: :professional}), "/profesional/agenda/crear")
+
+    view |> element("#tab-dni") |> render_click()
+    view |> form("#patient-dni-form", %{dni: "37999111"}) |> render_submit()
+
+    assert has_element?(view, "#assisted-patient-form", "Teléfono de contacto (obligatorio)")
+    assert has_element?(view, "#assisted-phone[required]")
+    assert render(view) =~ "Entre 6 y 20 dígitos"
+
+    html =
+      view
+      |> form("#assisted-patient-form",
+        patient: %{
+          "first_name" => "Ana",
+          "last_name" => "Torres",
+          "birthdate" => "1990-03-05",
+          "phone" => "abcdef"
+        }
+      )
+      |> render_submit()
+
+    assert html =~ "debe ser un teléfono válido de entre 6 y 20 dígitos"
+    assert has_element?(view, "#patient-selection-next[disabled]")
+    refute Repo.get_by(Persona, document_number: "37999111")
+
+    view
+    |> form("#assisted-patient-form",
+      patient: %{
+        "first_name" => "Ana",
+        "last_name" => "Torres",
+        "birthdate" => "1990-03-05",
+        "phone" => "+54 (11) 4444-5555"
+      }
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#patient-selection-next:not([disabled])")
+    refute Repo.get_by(Persona, document_number: "37999111")
+  end
+
   describe "recorrido real completo desde Secretaría (#281 / #312)" do
     test "opera agendas del centro, confirma en modo automático, ocupa el slot y refresca la grilla",
          ctx do

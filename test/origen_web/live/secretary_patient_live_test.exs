@@ -130,6 +130,40 @@ defmodule OrigenWeb.SecretaryPatientLiveTest do
     end
   end
 
+  test "assisted registration explains required contact phone and rejects blank or invalid input" do
+    {:ok, view, _html} = live(secretary_conn(), @path)
+
+    view
+    |> form("#persona-search-form",
+      search: %{"document_type" => "dni", "document_number" => "37000111"}
+    )
+    |> render_submit()
+
+    assert render(view) =~ "Teléfono de contacto (obligatorio)"
+    assert render(view) =~ "Entre 6 y 20 dígitos"
+    assert has_element?(view, "input[name='registration[phone]'][required]")
+
+    for {phone, error} <- [
+          {"", "no puede estar en blanco"},
+          {"abcdef", "debe ser un teléfono válido de entre 6 y 20 dígitos"}
+        ] do
+      html =
+        view
+        |> form("#assisted-registration-form",
+          registration: %{
+            "first_name" => "Ana",
+            "last_name" => "Torres",
+            "birthdate" => "1990-03-05",
+            "phone" => phone
+          }
+        )
+        |> render_submit()
+
+      assert html =~ error
+      assert Repo.aggregate(Persona, :count) == 0
+    end
+  end
+
   describe "document search" do
     test "redirects safely when secretary role is revoked after mount" do
       account = insert_active_internal_account!(:secretary)

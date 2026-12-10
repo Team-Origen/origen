@@ -458,7 +458,10 @@ defmodule OrigenWeb.SecretaryPatientLive do
           {:noreply,
            socket
            |> assign(:registration_error, registration_error_msg)
-           |> assign(:registration_form, to_form(backend_changeset, as: :registration))}
+           |> assign(
+             :registration_form,
+             to_form(backend_changeset, as: :registration, action: :validate)
+           )}
 
         {:error, :unauthorized} ->
           {:noreply,
@@ -1035,12 +1038,17 @@ defmodule OrigenWeb.SecretaryPatientLive do
                     <.field
                       field={@registration_form[:phone]}
                       type="tel"
-                      label="Teléfono"
+                      label="Teléfono de contacto (obligatorio)"
+                      aria-describedby="registration-phone-help"
                       placeholder="Ej. +5491122334455"
                       required
                       no_margin
                     />
                   </div>
+
+                  <p id="registration-phone-help" class="text-xs text-stone-600">
+                    Obligatorio para el alta asistida. Entre 6 y 20 dígitos, con + inicial opcional, espacios, guiones, puntos o paréntesis. No requiere verificación para reservar.
+                  </p>
 
                   <div class="grid gap-4 sm:grid-cols-2">
                     <.field

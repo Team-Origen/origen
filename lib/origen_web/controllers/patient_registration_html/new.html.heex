@@ -1,0 +1,57 @@
+<main class="mx-auto max-w-xl px-4 py-10">
+  <h1 class="pc-h2">Registro de pacientes</h1>
+  <p class="mt-2 text-text-muted">
+    Usá tu correo personal. Te enviaremos un enlace para completar el registro.
+  </p>
+  <.form for={@form} action={~p"/paciente/registro"} method="post" class="mt-6 space-y-4">
+    <.field
+      field={@form[:email]}
+      type="email"
+      label="Correo electrónico"
+      autocomplete="email"
+      maxlength="254"
+      required
+    />
+    <.field
+      field={@form[:first_name]}
+      type="text"
+      label="Nombre"
+      autocomplete="given-name"
+      maxlength="255"
+      required
+    />
+    <.field
+      field={@form[:last_name]}
+      type="text"
+      label="Apellido"
+      autocomplete="family-name"
+      maxlength="255"
+      required
+    />
+    <.field
+      field={@form[:document_type]}
+      type="select"
+      label="Tipo de documento"
+      options={Enum.map(@document_types, &{document_label(&1), &1})}
+      required
+    />
+    <.field field={@form[:document_number]} type="text" label="Número de documento" required />
+    <.field
+      field={@form[:birthdate]}
+      type="date"
+      label="Fecha de nacimiento"
+      autocomplete="bday"
+      required
+    />
+    <.field
+      field={@form[:phone]}
+      type="tel"
+      label="Teléfono (opcional)"
+      autocomplete="tel"
+      maxlength="255"
+    />
+    <.field field={@form[:gender]} type="text" label="Género (opcional)" maxlength="255" />
+    <.button type="submit">Enviar solicitud</.button>
+  </.form>
+  <.link href={~p"/paciente/acceso"} class="mt-6 inline-block underline">Ya tengo una cuenta</.link>
+</main>
