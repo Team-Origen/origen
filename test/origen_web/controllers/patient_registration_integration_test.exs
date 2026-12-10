@@ -17,6 +17,7 @@ defmodule OrigenWeb.PatientRegistrationIntegrationTest do
     "document_type" => "dni",
     "document_number" => "90000001",
     "birthdate" => "1990-01-01",
+    "gender" => "prefiero_no_decir",
     "phone" => "+5491100000000"
   }
 
@@ -25,6 +26,11 @@ defmodule OrigenWeb.PatientRegistrationIntegrationTest do
     form = get(conn, ~p"/paciente/registro")
     assert html_response(form, 200) =~ "Registro de pacientes"
     assert html_response(form, 200) =~ "_csrf_token"
+    document = form |> html_response(200) |> LazyHTML.from_document()
+    options = LazyHTML.query(document, ~s(select[name="registration[gender]"][required] option))
+
+    assert LazyHTML.attribute(options, "value") ==
+             ["", "femenino", "masculino", "otro", "prefiero_no_decir"]
 
     portal = get(build_conn(), ~p"/paciente/acceso")
     assert html_response(portal, 200) =~ ~s(href="/paciente/registro")
@@ -37,6 +43,13 @@ defmodule OrigenWeb.PatientRegistrationIntegrationTest do
     assert_receive {:email, message}
     assert message.to == [{"", @email}]
     token = token_from(message)
+    assert message.html_body =~ "Verificar mi correo"
+    assert message.html_body =~ "hacer clic aquí"
+
+    assert [["href=" <> _, url], ["href=" <> _, url]] =
+             Regex.scan(~r/href="([^"]+)"/, message.html_body)
+
+    assert URI.decode_query(URI.parse(url).query) == %{"token" => token}
 
     assert %RegistrationRequest{token_digest: digest, consumed_at: nil} =
              Repo.one!(RegistrationRequest)

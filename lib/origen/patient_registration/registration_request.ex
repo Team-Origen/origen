@@ -32,13 +32,13 @@ defmodule Origen.PatientRegistration.RegistrationRequest do
       |> change(identity.changes)
       |> cast(attrs, [:email, :phone])
       |> update_change(:email, &normalize_email/1)
-      |> validate_required([:email])
+      |> validate_required([:email, :gender])
+      |> validate_inclusion(:gender, Enum.map(Persona.gender_options(), &elem(&1, 1)))
       |> validate_format(:email, ~r/\A[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+\z/)
       |> validate_length(:email, max: 254)
       |> validate_length(:first_name, max: 255)
       |> validate_length(:last_name, max: 255)
       |> validate_length(:phone, max: 255)
-      |> validate_length(:gender, max: 255)
 
     Enum.reduce(identity.errors, changeset, fn {field, {message, options}}, acc ->
       add_error(acc, field, message, options)

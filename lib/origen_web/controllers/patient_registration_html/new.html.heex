@@ -1,9 +1,8 @@
-<main class="mx-auto max-w-xl px-4 py-10">
-  <h1 class="pc-h2">Registro de pacientes</h1>
-  <p class="mt-2 text-text-muted">
-    Usá tu correo personal. Te enviaremos un enlace para completar el registro.
-  </p>
-  <.form for={@form} action={~p"/paciente/registro"} method="post" class="mt-6 space-y-4">
+<.registration_panel
+  title="Registro de pacientes"
+  description="Usá tu correo personal. Te enviaremos un enlace para completar el registro."
+>
+  <.form for={@form} action={~p"/paciente/registro"} method="post" class="space-y-4">
     <.field
       field={@form[:email]}
       type="email"
@@ -50,8 +49,15 @@
       autocomplete="tel"
       maxlength="255"
     />
-    <.field field={@form[:gender]} type="text" label="Género (opcional)" maxlength="255" />
-    <.button type="submit">Enviar solicitud</.button>
+    <.field
+      field={@form[:gender]}
+      type="select"
+      label="Género"
+      prompt="Seleccioná una opción"
+      options={Persona.gender_options()}
+      required
+    />
+    <.button type="submit" color="primary" class="w-full">Enviar solicitud</.button>
   </.form>
-  <.link href={~p"/paciente/acceso"} class="mt-6 inline-block underline">Ya tengo una cuenta</.link>
-</main>
+  <.link href={~p"/paciente/acceso"} class="mt-6 inline-block text-[#0A3847] underline">Ya tengo una cuenta</.link>
+</.registration_panel>

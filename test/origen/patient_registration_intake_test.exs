@@ -12,7 +12,8 @@ defmodule Origen.PatientRegistrationIntakeTest do
     last_name: "Prueba",
     document_type: "passport",
     document_number: "a-123.45",
-    birthdate: ~D[1990-01-01]
+    birthdate: ~D[1990-01-01],
+    gender: "prefiero_no_decir"
   }
   @opts [rate_limit_satisfied: true]
 
@@ -22,6 +23,8 @@ defmodule Origen.PatientRegistrationIntakeTest do
           %{document_type: "invalid"},
           %{document_type: nil},
           %{birthdate: Date.utc_today()},
+          %{gender: nil},
+          %{gender: "texto libre"},
           %{first_name: " "}
         ] do
       assert {:error, :denied} = PatientRegistration.request(Map.merge(@attrs, attrs), @opts)
@@ -34,7 +37,7 @@ defmodule Origen.PatientRegistrationIntakeTest do
     assert pending.token_digest == :crypto.hash(:sha256, token)
     assert pending.consumed_at == nil
     assert pending.phone == nil
-    assert pending.gender == nil
+    assert pending.gender == "prefiero_no_decir"
     assert Repo.aggregate(Persona, :count) == 0
     assert Repo.aggregate(PatientProfile, :count) == 0
   end
