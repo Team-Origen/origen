@@ -282,3 +282,17 @@ En cumplimiento con la `docs/sprints/GUIA_TRABAJO_BETA.md`, se distingue explíc
   * **#298 (Backend):** Implementar las operaciones `link_patient_access_email/3` y `replace_patient_access_email/4`, migración para `sessions_invalidated_at` en `patient_profiles` si aplica, e invalidación atómica de tokens.
   * **#299 (Frontend):** Adaptar la interfaz de Secretaría y Profesional para permitir la vinculación/reemplazo de correo en la ficha del paciente.
   * **#300 (Integración):** Verificación integral del recorrido, suite de pruebas end-to-end de vinculación, reemplazo, no enumeración y cierre formal de #277.
+
+## Autorregistro con verificación de correo (#627)
+
+`/paciente/registro` recibe los datos de identidad y el correo personal. El envío crea una solicitud pendiente y presenta la misma confirmación pública ante colisiones, límites o fallas de entrega. El enlace se entrega al buzón indicado, vence a los 15 minutos y queda sustituido por una nueva solicitud aceptada para el mismo correo.
+
+`/paciente/registro/verificar` crea la identidad, el perfil y la evidencia de posesión en una transacción. La sesión se renueva y lleva al asistente de reserva. El control telefónico de la reserva sigue su propio recorrido. Los enlaces inválidos, vencidos o usados y las coincidencias de datos no abren sesión. Una coincidencia se conserva como desenlace de la solicitud para revisión, sin actualizar perfiles existentes.
+
+El correo verificado en el alta se registra en `email_verified_at`. Si el personal reemplaza el correo, se limpia ese atributo. El acceso posterior usa el magic link de siempre y conserva su estado de acceso histórico.
+
+La prueba de integración usa el buzón de pruebas. La aceptación del mensaje por el proveedor y su recepción son comprobaciones distintas. La recepción mediante correo transaccional en despliegue sigue pendiente en #490.
+
+El límite admite hasta tres solicitudes por correo y veinte por origen en una ventana de quince minutos. La modalidad académica de acceso queda fuera del recorrido de verificación del registro.
+
+La verificación local con Elixir 1.20.3 y PostgreSQL 17 pasó `mix format --check-formatted`, `mix compile --warnings-as-errors` y `mix test` (1506 pruebas aprobadas, 35 omitidas y 8 excluidas). Una comprobación adicional con conexiones de base independientes dejó una sola solicitud pendiente tras 12 envíos simultáneos al mismo correo. Doce consumos simultáneos del token vigente crearon una cuenta y un evento de verificación.
