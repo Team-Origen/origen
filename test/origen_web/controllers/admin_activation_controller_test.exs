@@ -479,6 +479,101 @@ defmodule OrigenWeb.AdminActivationControllerTest do
     assert account_credentials(invitation.account_id) == [["pending_activation", nil, nil]]
   end
 
+  test "recovers a demo administrator and activates a second one with independent TOTP", %{
+    conn: conn
+  } do
+    first = issue_invitation()
+    password = "a-secure-password"
+    first_email = "first@example.test"
+    second_email = "second@example.test"
+    Application.put_env(:origen, :academic_demo_password_only, true)
+    {demo, nil} = enroll(conn, first, first_email, password)
+    assert redirected_to(demo) == ~p"/login"
+
+    Application.put_env(:origen, :academic_demo_password_only, false)
+
+    assert {:error, :unauthenticated} =
+             Origen.Accounts.authenticate_internal_account(first_email, password, "")
+
+    assert {:ok, recovery} =
+             Origen.BootstrapAdmin.OperatorInvitation.run(
+               [
+                 "--host",
+                 "origen.example.test",
+                 "--recover-account-id",
+                 to_string(first.account_id)
+               ],
+               env: %{"ORIGEN_OPERATOR_INVITATION_ENABLED" => "true"},
+               verifier_key: @verifier_key
+             )
+
+    token =
+      recovery.link
+      |> URI.parse()
+      |> Map.fetch!(:fragment)
+      |> URI.decode_query()
+      |> Map.fetch!("token")
+
+    assert {:error, :unauthenticated} =
+             Origen.Accounts.authenticate_internal_account(first_email, password, "000000")
+
+    {recovered, first_seed} =
+      enroll(build_conn(), Map.put(recovery, :token, token), first_email, password)
+
+    assert redirected_to(recovered) == ~p"/login"
+
+    assert {:ok, %{session: principal}} =
+             Origen.Accounts.authenticate_internal_account(
+               first_email,
+               password,
+               NimbleTOTP.verification_code(first_seed)
+             )
+
+    assert {:ok, second} =
+             Origen.Accounts.invite_administrator(principal, second_email,
+               verifier_key: @verifier_key
+             )
+
+    Application.put_env(:origen, :academic_demo_password_only, true)
+    {activated, second_seed} = enroll(build_conn(), second, second_email, password)
+    assert redirected_to(activated) == ~p"/login"
+    refute first_seed == second_seed
+
+    Application.put_env(:origen, :academic_demo_password_only, false)
+
+    assert {:error, :unauthenticated} =
+             Origen.Accounts.authenticate_internal_account(second_email, password, "")
+
+    assert {:ok, %{session: %{role: :administrator}}} =
+             Origen.Accounts.authenticate_internal_account(
+               second_email,
+               password,
+               NimbleTOTP.verification_code(second_seed)
+             )
+  end
+
+  defp enroll(conn, invitation, email, password) do
+    page = conn |> exchange(invitation) |> recycle() |> get(https(~p"/administrador/activar"))
+    body = html_response(page, 200)
+    seed = if body =~ "otpauth://", do: totp_seed_from_page(body)
+
+    attrs = %{
+      "email" => email,
+      "password" => password,
+      "password_confirmation" => password
+    }
+
+    if seed do
+      rejected = page |> recycle() |> post(https(~p"/administrador/activar"), attrs)
+      assert html_response(rejected, 422) =~ "Los datos de activación no son válidos"
+    end
+
+    attrs =
+      if seed, do: Map.put(attrs, "totp_code", NimbleTOTP.verification_code(seed)), else: attrs
+
+    {page |> recycle() |> post(https(~p"/administrador/activar"), attrs), seed}
+  end
+
   defp issue_invitation do
     assert {:ok, invitation} = BootstrapAdmin.issue_first(%{verifier_key: @verifier_key})
     invitation

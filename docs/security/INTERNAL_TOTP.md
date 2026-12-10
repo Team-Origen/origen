@@ -36,8 +36,8 @@ Accounts that enrolled TOTP while it was required keep their secret; with the mo
 Accounts activated while the demo mode was on stored a TOTP secret but never showed it, so their holders cannot produce a code and cannot sign in once the mode is turned off.
 
 - **Pending accounts** are not affected: their activation shows the QR code once the mode is off. An Administrator can reissue their invitation (**Reemitir**).
-- **Active accounts** cannot be fixed in the app: invitations can only be reissued for pending accounts, and TOTP recovery (`RF-01 quinquies` in `docs/Origen_Documentacion.md`) is not implemented yet.
-- Do not edit `totp_secret` by hand or reset secrets in bulk. On an instance that holds only fictitious data, the safe path is to recreate its database and create the first Administrator again ([RENDER.md](../deployment/RENDER.md#create-the-first-administrator)); that is a destructive operation that needs explicit authorization.
+- **Active administrators** can recover their existing account through the [protected operator command](../deployment/RENDER.md#invite-another-administrator-or-recover-access). Recovery revokes their old sessions and requires reenrollment with an authenticator.
+- Do not edit `totp_secret` by hand or reset secrets in bulk.
 
 ## Turning the mode off
 
